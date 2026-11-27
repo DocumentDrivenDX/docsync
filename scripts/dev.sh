@@ -9,7 +9,8 @@
 #                                    a checkout of DocumentDrivenDX/plugins
 #   sh scripts/dev.sh publish-plugin <dir>
 #                                    build, then copy the plugin into a checkout
-#                                    of DocumentDrivenDX/plugins (no push)
+#                                    of DocumentDrivenDX/plugins (no push); a
+#                                    pushed v<version> tag runs this and pushes
 set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
 # A directory argument is relative to where the caller stands.

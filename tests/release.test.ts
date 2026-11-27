@@ -62,6 +62,8 @@ describe("release", () => {
     for (const file of [".claude-plugin/plugin.json", "package.json"])
       write(join(tree, file), { ...JSON.parse(readFileSync(join(tree, file), "utf8")), version: "99.0.0" });
     expect(publishInto(front, tree)).toEqual({ version: "99.0.0", changed: true });
+    expect(() => publishInto(front, release())).toThrow("older");
+    expect(readFileSync(join(front, "plugins/docsync/LICENSE"), "utf8")).toBe("changed");
   });
 
   test("another marketplace, or one that does not list the plugin, is refused", () => {
