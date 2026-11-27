@@ -120,6 +120,78 @@ describe("file to doc", () => {
   });
 });
 
+describe("blocks added in the doc and since landed in the file", () => {
+  type Part = string | { quote: string[] } | { rows: string[][] };
+  /** A doc of paragraphs, quotes and tables. Ids are made from the text. */
+  const doc = (...parts: Part[]) => {
+    const id = (text: string) => "s." + text.replace(/[^A-Za-z0-9]/g, "");
+    const p = (t: string) => `<paragraph id='${id(t)}' h='h'><text id='${id(t)}t'>${t}</text></paragraph>`;
+    const row = (cells: string[]) =>
+      `<row id='${id(cells.join(""))}r' h='h'>${cells.map((c) => `<cell id='${id(c)}c' h='h'>${p(c)}</cell>`).join("")}</row>`;
+    const render = (x: Part) =>
+      typeof x === "string" ? p(x)
+        : "quote" in x ? `<blockquote id='${id(x.quote[0]!)}q' h='h'>${x.quote.map(p).join("")}</blockquote>`
+        : `<table id='${id(x.rows[0]!.join(""))}t' h='h'>${x.rows.map(row).join("")}</table>`;
+    return `<doc node='n' rev='2'>${parts.map(render).join("")}</doc>`;
+  };
+  const FIRST = "First paragraph here.";
+  const LAST = "Last paragraph here.";
+  const ADDED = "A reviewer added this one.";
+  const MORE = "Then git added another thing entirely.";
+  const file = (...blocks: string[]) => blocks.join("\n\n") + "\n";
+  const sync = (base: string, next: string, old: string, now: string) => {
+    const { ops, report } = docOps(base, next, old, now, "git");
+    return {
+      inserted: ops.map((o: any) => [o.target.ids[0], o.source.from.content]),
+      report,
+    };
+  };
+  const old = doc(FIRST, LAST);
+  const now = doc(FIRST, ADDED, LAST);
+
+  test("a new block after a landed one goes after it in the doc", () => {
+    expect(sync(file(FIRST, LAST), file(FIRST, ADDED, MORE, LAST), old, now))
+      .toEqual({ inserted: [["s.Arevieweraddedthisone", MORE]], report: [] });
+  });
+
+  test("a new block before a landed one stays before it", () => {
+    expect(sync(file(FIRST, LAST), file(FIRST, MORE, ADDED, LAST), old, now))
+      .toEqual({ inserted: [["s.Firstparagraphhere", MORE]], report: [] });
+  });
+
+  test("a new block after one that git reworded also goes after it", () => {
+    const result = sync(file(FIRST, LAST), file(FIRST, ADDED.replace("one.", "one!!"  ).replace("this", "that"), MORE, LAST), old, now);
+    expect(result.inserted).toEqual([["s.Arevieweraddedthisone", MORE]]);
+    expect(result.report.join()).toContain("much like it");
+  });
+
+  test("a deletion beside a landed block still happens", () => {
+    const { ops } = docOps(file(FIRST, LAST), file(FIRST, ADDED, MORE), old, now, "git");
+    expect(ops.map((o) => o.op)).toEqual(["delete", "insert"]);
+  });
+
+  test("a table row is matched only with a table row", () => {
+    const head = "| Year | Keeper |\n|---|---|";
+    const base = file(FIRST, head);
+    const table = { rows: [["Year", "Keeper"]] };
+    // The doc's new paragraph has the same letters as the file's new row.
+    const result = sync(base, file(FIRST, head + "\n| 1874 | Marren |"), doc(FIRST, table), doc(FIRST, "1874 Marren", table));
+    expect(result.inserted).toHaveLength(1);
+  });
+
+  test("a quote only partly in the doc is left to a person, never dropped or doubled", () => {
+    const base = file(FIRST, LAST);
+    const [one, two] = ["Quoted by the reviewer.", "Added to the quote in git."];
+    for (const [had, next] of [[one, `> ${one}\n>\n> ${two}`], [two, `> ${one}\n>\n> ${two}`]] as const) {
+      const result = sync(base, file(FIRST, next, LAST), old, doc(FIRST, { quote: [had] }, LAST));
+      expect(result.inserted).toEqual([]);
+      expect(result.report.join()).toContain("add the rest by hand");
+    }
+    const whole = sync(base, file(FIRST, `> ${one}\n>\n> ${two}`, MORE, LAST), old, doc(FIRST, { quote: [one, two] }, LAST));
+    expect(whole).toEqual({ inserted: [["s.Quotedbythereviewerq", MORE]], report: [] });
+  });
+});
+
 describe("command line", () => {
   const cli = join(import.meta.dir, "..", "src", "cli.ts");
 
