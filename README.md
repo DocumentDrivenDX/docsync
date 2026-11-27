@@ -29,19 +29,47 @@ footnotes, and citation and span markers that stay intact.
 See [the design](docs/design.md) for the rules and for what has and has not been
 tested.
 
-## Try it from a checkout
+## Install
+
+From the DocumentDrivenDX marketplace with Claude Code:
 
 ```sh
-claude --plugin-dir /path/to/docsync
+claude plugin marketplace add DocumentDrivenDX/plugins
 ```
+
+```sh
+claude plugin install docsync@documentdrivendx
+```
+
+Installing the plugin is the only installation there is. On first use it fetches
+a pinned Bun into its own data directory and checks it against a digest shipped
+in the plugin.
 
 ## Develop
 
 ```sh
-sh scripts/check.sh
+sh scripts/dev.sh check
 ```
 
 It fetches the pinned Bun into `.tools/`, then type checks and runs the tests.
-The command line has no runtime dependencies.
+The command line has no runtime dependencies. To try a checkout without
+installing it, run `claude --plugin-dir /path/to/docsync`.
+
+## Release
+
+The marketplace, [DocumentDrivenDX/plugins](https://github.com/DocumentDrivenDX/plugins),
+holds a built copy of the plugin under `plugins/docsync`. Releases are made
+locally; there are no hosted jobs.
+
+1. Give `.claude-plugin/plugin.json` and `package.json` one new version.
+   Installed copies update only when the version changes.
+2. Run `sh scripts/dev.sh check` and `sh scripts/dev.sh plugin-check`, then
+   commit and push. Publish only from a tree that contains `origin/main`.
+3. In an up-to-date checkout of the marketplace, run
+   `sh scripts/dev.sh publish-plugin <that checkout>`. It replaces only
+   `plugins/docsync`, refuses changed files under a published version, and
+   commits and pushes nothing.
+4. Run `sh scripts/dev.sh plugin-check <that checkout>`, then commit there as
+   `Publish docsync <version>` and push.
 
 MIT License.
