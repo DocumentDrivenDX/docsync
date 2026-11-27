@@ -170,6 +170,11 @@ describe("blocks added in the doc and since landed in the file", () => {
     expect(ops.map((o) => o.op)).toEqual(["delete", "insert"]);
   });
 
+  test("blocks without letters or digits are not taken for one another", () => {
+    const result = sync(file(FIRST, LAST), file(FIRST, "?!", LAST), old, doc(FIRST, "...", LAST));
+    expect(result).toEqual({ inserted: [["s.Firstparagraphhere", "?!"]], report: [] });
+  });
+
   test("a table row is matched only with a table row", () => {
     const head = "| Year | Keeper |\n|---|---|";
     const base = file(FIRST, head);
