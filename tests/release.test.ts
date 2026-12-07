@@ -37,6 +37,8 @@ describe("release", () => {
   test("the tree runs on its own and holds no tests or development scripts", () => {
     const tree = release();
     expect(existsSync(join(tree, ".antigravity-plugin/plugin.json"))).toBe(true);
+    expect(existsSync(join(tree, "assets/logo.svg"))).toBe(true);
+    expect(existsSync(join(tree, "assets/logo.svg"))).toBe(true);
     for (const path of ["tests", "node_modules", "scripts/dev.sh", "scripts/publish-plugin.ts"])
       expect(existsSync(join(tree, path))).toBe(false);
     const run = Bun.spawnSync([process.execPath, "--no-install", join(tree, "src/cli.ts"), "version"]);

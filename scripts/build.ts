@@ -10,6 +10,7 @@ const root = join(import.meta.dir, "..");
 export const SHIPPED = [
   ".claude-plugin/plugin.json",
   ".antigravity-plugin/plugin.json",
+  "assets/logo.svg",
   "LICENSE",
   "README.md",
   "docs/design.md",

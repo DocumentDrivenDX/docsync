@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img" aria-labelledby="docsync-logo-title">
+  <title id="docsync-logo-title">Docsync logo — repository Markdown document and shared Word/cloud document synced bidirectionally</title>
+  <!-- Left / rear document: repository Markdown file (Cold Steel Blue) -->
+  <g>
+    <rect x="30" y="34" width="114" height="148" rx="18" fill="#2A4A6F" stroke="#5E8EC2" stroke-width="4.5"/>
+    <!-- Markdown lines -->
+    <rect x="52" y="64"  width="46" height="11" rx="5.5" fill="#9EC5EB"/>
+    <rect x="52" y="90"  width="70" height="8"  rx="4"   fill="#D7E6F5" opacity="0.85"/>
+    <rect x="52" y="110" width="58" height="8"  rx="4"   fill="#D7E6F5" opacity="0.72"/>
+    <rect x="52" y="130" width="66" height="8"  rx="4"   fill="#D7E6F5" opacity="0.6"/>
+  </g>
+
+  <!-- Right / front document: shared Word / cloud doc (crisp paper with steel border) -->
+  <g>
+    <rect x="112" y="74" width="114" height="148" rx="18" fill="#F6F8FB" stroke="#3B5B7A" stroke-width="5"/>
+    <!-- Document text + synced diff accent bar -->
+    <rect x="134" y="104" width="58" height="11" rx="5.5" fill="#1F4FD8"/>
+    <rect x="134" y="128" width="70" height="8"  rx="4"   fill="#64748B" opacity="0.85"/>
+    <rect x="134" y="148" width="52" height="8"  rx="4"   fill="#197146"/>
+    <rect x="134" y="168" width="66" height="8"  rx="4"   fill="#64748B" opacity="0.65"/>
+    <rect x="134" y="188" width="42" height="8"  rx="4"   fill="#64748B" opacity="0.5"/>
+  </g>
+
+  <!-- Central two-way sync badge bridging both documents -->
+  <circle cx="118" cy="144" r="38" fill="#151A23" stroke="#E8EBF1" stroke-width="5"/>
+  <g fill="none" stroke-width="7.5" stroke-linecap="round" stroke-linejoin="round">
+    <!-- Top arrow: left -> right (push) -->
+    <path stroke="#60A5FA" d="M 97,134 H 137"/>
+    <path stroke="#60A5FA" d="M 127,124 L 138,134 L 127,144"/>
+    <!-- Bottom arrow: right -> left (pull) -->
+    <path stroke="#47B881" d="M 139,156 H 99"/>
+    <path stroke="#47B881" d="M 109,146 L 98,156 L 109,166"/>
+  </g>
+</svg>
