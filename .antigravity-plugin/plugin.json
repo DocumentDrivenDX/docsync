@@ -1,0 +1,26 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "docsync",
+  "displayName": "Docsync",
+  "version": "0.2.0",
+  "description": "Edit a Markdown file from your repository in a shared cloud doc or Word file and sync changes both ways as a clean diff.",
+  "suggestedPrompts": [
+    "Bind this Markdown file to a Word document for co-author review",
+    "Pull co-author edits from the synced document back into the repository",
+    "Check sync status for bound documents in this repository"
+  ],
+  "author": {
+    "name": "DocumentDrivenDX",
+    "url": "https://github.com/DocumentDrivenDX"
+  },
+  "homepage": "https://github.com/DocumentDrivenDX/docsync",
+  "repository": "https://github.com/DocumentDrivenDX/docsync",
+  "license": "MIT",
+  "keywords": [
+    "docsync",
+    "markdown",
+    "docx",
+    "word",
+    "collaboration"
+  ]
+}

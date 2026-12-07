@@ -36,6 +36,7 @@ describe("release", () => {
 
   test("the tree runs on its own and holds no tests or development scripts", () => {
     const tree = release();
+    expect(existsSync(join(tree, ".antigravity-plugin/plugin.json"))).toBe(true);
     for (const path of ["tests", "node_modules", "scripts/dev.sh", "scripts/publish-plugin.ts"])
       expect(existsSync(join(tree, path))).toBe(false);
     const run = Bun.spawnSync([process.execPath, "--no-install", join(tree, "src/cli.ts"), "version"]);
@@ -59,7 +60,7 @@ describe("release", () => {
     writeFileSync(join(tree, "LICENSE"), "changed");
     expect(() => publishInto(front, tree)).toThrow("Give the plugin a new version");
     expect(readFileSync(join(front, "plugins/docsync/LICENSE"), "utf8")).not.toBe("changed");
-    for (const file of [".claude-plugin/plugin.json", "package.json"])
+    for (const file of [".claude-plugin/plugin.json", ".antigravity-plugin/plugin.json", "package.json"])
       write(join(tree, file), { ...JSON.parse(readFileSync(join(tree, file), "utf8")), version: "99.0.0" });
     expect(publishInto(front, tree)).toEqual({ version: "99.0.0", changed: true });
     expect(() => publishInto(front, release())).toThrow("older");
