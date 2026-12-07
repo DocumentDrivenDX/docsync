@@ -6,6 +6,9 @@ import { Refused, splitFrontMatter } from "./markdown.ts";
 
 export const BINDINGS = ".docsync.json";
 
+export const SHEET_BACKENDS = ["xlsx", "google", "o365"] as const;
+export type SheetBackend = (typeof SHEET_BACKENDS)[number];
+
 export interface Binding {
   path: string;
   tool: string;
@@ -14,8 +17,17 @@ export interface Binding {
   /** A doc revision whose text equals the file body with this digest. */
   syncedRev: string;
   baseSha256: string;
-  /** Which side wins a conflict. */
+  /** Which side wins a conflict. A sheet binding keeps `git` and holds a row back instead. */
   record: "git" | "doc";
+  /** Set only when `tool` is `sheet`. */
+  backend?: SheetBackend;
+  /** Worksheet tab. Set only when `tool` is `sheet`. */
+  tab?: string;
+  /**
+   * Spreadsheet id or Office 365 location. Set only for a remote sheet.
+   * A local `.xlsx` path is never stored here.
+   */
+  target?: string;
 }
 
 export const sha256 = (text: string) => createHash("sha256").update(text, "utf8").digest("hex");
@@ -71,6 +83,37 @@ export function writeInRepo(root: string, path: string, text: string): void {
   }
 }
 
+const bindingText = ["path", "tool", "origin", "syncedRev", "baseSha256"] as const;
+
+/** The fields every binding has had since Claude Docs and Word. */
+function complete(entry: unknown): entry is Binding {
+  if (!entry || typeof entry !== "object") return false;
+  const e = entry as Record<string, unknown>;
+  return bindingText.every((k) => typeof e[k] === "string") && (e.record === "git" || e.record === "doc");
+}
+
+/**
+ * Sheet bindings add `backend` and `tab`. Older bindings have neither, and a
+ * local `.xlsx` path is not one of the fields: it stays in this clone's git config.
+ */
+function sheetProblem(entry: Binding): string | undefined {
+  const e = entry as Binding & Record<string, unknown>;
+  const extra = e.backend !== undefined || e.tab !== undefined || e.target !== undefined;
+  if (e.tool !== "sheet") {
+    if (extra) return `${BINDINGS} names backend, tab, or target on a binding that is not a sheet`;
+    return undefined;
+  }
+  if (typeof e.backend !== "string" || !(SHEET_BACKENDS as readonly string[]).includes(e.backend))
+    return "a sheet binding needs backend xlsx, google, or o365";
+  if (typeof e.tab !== "string" || !e.tab) return "a sheet binding needs the worksheet tab";
+  if (e.backend === "xlsx") {
+    if (e.target !== undefined) return "an xlsx binding must not store a path; docsync keeps that path on this machine";
+  } else if (typeof e.target !== "string" || !e.target) {
+    return `a ${e.backend} binding needs a target`;
+  }
+  return undefined;
+}
+
 export function loadBindings(root: string): Binding[] {
   const file = join(root, BINDINGS);
   if (!existsSync(file)) return [];
@@ -80,16 +123,16 @@ export function loadBindings(root: string): Binding[] {
   } catch (e) {
     throw new Refused(`${BINDINGS} is not valid JSON: ${(e as Error).message}`);
   }
-  const text = ["path", "tool", "origin", "syncedRev", "baseSha256"] as const;
-  if (
-    data?.version !== 1 ||
-    !Array.isArray(data.bindings) ||
-    !data.bindings.every(
-      (e) => e && text.every((k) => typeof e[k] === "string") && (e.record === "git" || e.record === "doc"),
-    )
-  )
+  if (data?.version !== 1 || !Array.isArray(data.bindings))
     throw new Refused(`${BINDINGS} must hold version 1 and a list of complete \`bindings\``);
-  return data.bindings as Binding[];
+  const bindings: Binding[] = [];
+  for (const entry of data.bindings) {
+    if (!complete(entry)) throw new Refused(`${BINDINGS} must hold version 1 and a list of complete \`bindings\``);
+    const problem = sheetProblem(entry);
+    if (problem) throw new Refused(problem);
+    bindings.push(entry);
+  }
+  return bindings;
 }
 
 export function saveBinding(root: string, entry: Binding): void {

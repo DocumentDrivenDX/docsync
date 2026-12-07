@@ -484,6 +484,21 @@ describe("binding", () => {
       expect(result.err).not.toMatch(/\n\s+at /);
     }
   });
+
+  test("a word binding still loads, and sheet fields stay on sheet bindings", () => {
+    const r = repository();
+    r.put("d.md", "# T\n\nwords here\n");
+    r.commit("x");
+    const word = { version: 1, bindings: [{ path: "d.md", tool: "word", origin: "word:d", syncedRev: "abc", baseSha256: "def", record: "doc" }] };
+    r.put(".docsync.json", JSON.stringify(word));
+    const loaded = r.run("status", "d.md");
+    expect(loaded.err).not.toContain("backend");
+    expect(loaded.err).not.toContain("worksheet");
+    r.put(".docsync.json", JSON.stringify({ version: 1, bindings: [{ path: "d.md", tool: "sheet", origin: "sheet:d", syncedRev: "abc", baseSha256: "def", record: "git" }] }));
+    expect(r.run("status", "d.md").err).toContain("needs backend");
+    r.put(".docsync.json", JSON.stringify({ version: 1, bindings: [{ ...word.bindings[0], backend: "xlsx", tab: "Citations" }] }));
+    expect(r.run("status", "d.md").err).toContain("not a sheet");
+  });
 });
 
 describe("doc reads to edits, on HELIX's recorded reads", () => {

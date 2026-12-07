@@ -2,13 +2,16 @@
 name: docsync
 description: |
   Edit a Markdown file that lives in a git repository together in a Claude Doc or
-  a Word file, and keep the two in step. Engage on prompts to keep a file in step
-  with a .docx, such as one a co-author edits in OneDrive, Dropbox or iCloud
-  Drive; to import or create a Word file; to pull or push Word changes; on prompts to edit a file, chapter, report or
-  document "in a doc"; open it for review or send it to a reviewer; bring a
-  reviewer's or co-author's doc edits back into the repository; sync a bound
-  file; push repository changes into its doc; or say whether a file is bound to a
-  doc or changed since the last sync.
+  a Word file, and keep the two in step. Keep a text ledger in step with a
+  spreadsheet, an Excel file, an Office 365 workbook, or a Google Sheet. Engage
+  on prompts to keep a file in step with a .docx, such as one a co-author edits
+  in OneDrive, Dropbox or iCloud Drive; to import or create a Word file; to pull
+  or push Word changes; to bind, pull, or push a ledger against an .xlsx, Office
+  365, or Google Sheet; on prompts to edit a file, chapter, report or document
+  "in a doc"; open it for review or send it to a reviewer; bring a reviewer's or
+  co-author's doc edits back into the repository; sync a bound file; push
+  repository changes into its doc; or say whether a file is bound to a doc or
+  changed since the last sync.
 argument-hint: "[open | land | write back | pull | push | status] [file]"
 ---
 
@@ -19,7 +22,8 @@ people edit and comment. The `docsync` command works on files only; for a Claude
 Doc you make every Claude Docs call. It needs a git repository, and for a Claude
 Doc the Claude Docs tools. If one is missing, say so and edit the file directly.
 A file has one binding: `.docsync.json` names its `tool`. For a `word` binding
-follow "Word files"; the sections before it are for Claude Docs.
+follow "Word files". For a `sheet` binding follow "Spreadsheets". The sections
+before those are for Claude Docs.
 
 ## Run the command
 
@@ -148,6 +152,55 @@ file looks to have lost its structure, stop and tell the user to check the sync
 service's version history. Add `--accept-loss` only if the user says the loss is
 intended. If the file appears open, ask the user to close it; never delete an
 owner file or a conflict copy, and never accept a tracked change, unless asked.
+
+## Spreadsheets
+
+For a ledger that should stay in step with a spreadsheet, an `.xlsx` file, an
+Office 365 workbook, or a Google Sheet. The commands are `sheet bind`,
+`sheet status`, `sheet pull`, and `sheet push`. docsync moves cells. It does
+not decide whether a citation is supported. Do not edit the ledger or the sheet
+by hand to force a match.
+
+Rows match on `citation_id`, never on position. The ledger file names the
+columns and which side owns each one. A blank verdict means not checked. Any
+other verdict than `supported`, `partly_supported`, or `unsupported` holds that
+row back. Say so. Other rows still move.
+
+Before the first push into a shared workbook, tell the user that the sheet is a
+hosted copy anyone it is shared with can read, and that this has not been
+tested against a live Google account or Office 365 tenant, so they should try a
+copy first. For a local `.xlsx` in a synced folder, say the same thing the Word
+section says about that folder. Ask for the path, the spreadsheet id, or the
+drive path. Do not search their folders or their drive for it.
+
+- **Bind:** the ledger must be committed. `sheet bind <ledger> --xlsx <path>`,
+  or `--google <spreadsheet-id>`, or `--o365 <drive path or url>`. Add
+  `--sheet <tab>` when the worksheet is not the first one, and `--name` when
+  you want a short name. Commit `.docsync.json`, `.gitattributes`, and
+  `.docsync/sheet/<name>.json` together when the user wants the binding shared.
+  Never commit the `.xlsx`. Never commit a token.
+- **This machine's copy of an `.xlsx`:** the path is not in git. On a new
+  clone, run `sheet bind` with `--xlsx` again. That only sets the path.
+- **Bring answers into the ledger:** run `sheet pull <ledger>`, report every
+  line, then run it with `--write` when the user asks. The ledger and the
+  snapshot change together. Commit or discard them together. A file-owned cell
+  the sheet changed is listed and left. An unknown verdict holds that row.
+- **Put the ledger into the sheet:** the ledger and the snapshot must be
+  committed. Run `sheet push <ledger>`, show every listed change, and run it
+  with `--write` only when the user has asked for the sheet to be changed.
+  File-owned cells move. A row both sides changed is held back and listed;
+  other rows still update. A missing key is appended. A key the ledger no
+  longer has is marked `retired`, and the reviewer cells stay. Report a
+  backup path when a local file was replaced.
+
+Sign-in is the user's. The token file is outside the repository. `docs/sheet.md`
+names the scope and the path. Do not read the token into the chat, and do not
+print it. If docsync says the response is not the shape it reads, stop. Nothing
+was written. If it says an earlier batch was sent, tell the user to look at the
+sheet before running the command again.
+
+A local workbook that looks damaged is not written. Say so, and do not try to
+repair it.
 
 ## Comments and suggestions
 

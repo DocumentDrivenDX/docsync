@@ -15,6 +15,7 @@ export const SHIPPED = [
   "README.md",
   "docs/design.md",
   "docs/word.md",
+  "docs/sheet.md",
   "package.json",
   "scripts/docsync.sh",
   "skills",
