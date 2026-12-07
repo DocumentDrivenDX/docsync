@@ -44,8 +44,9 @@ jobs:
       - name: The tag names the manifest's version
         run: |
           version=$(jq -r .version .claude-plugin/plugin.json)
-          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
-            echo "::error::Tag $GITHUB_REF_NAME does not match plugin version $version."
+          agy_version=$(jq -r .version .antigravity-plugin/plugin.json)
+          if [ "$GITHUB_REF_NAME" != "v$version" ] || [ "$agy_version" != "$version" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match plugin versions (claude=$version, antigravity=$agy_version)."
             exit 1
           fi
       - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
