@@ -401,9 +401,12 @@ function prefixSignature(b: Block): string {
   return `${m[1]!.length} ${/\d/.test(m[2]!) ? "1" : m[2]} ${(m[3] ?? "").toLowerCase()}`;
 }
 
+/** How often `needle` occurs: the doc matches a quoted phrase without regard to case, so this does too. */
 function occurrences(haystack: string, needle: string): number {
+  const text = haystack.toLowerCase();
+  const word = needle.toLowerCase();
   let n = 0;
-  for (let at = haystack.indexOf(needle); at >= 0; at = haystack.indexOf(needle, at + 1)) n++;
+  for (let at = text.indexOf(word); at >= 0; at = text.indexOf(word, at + 1)) n++;
   return n;
 }
 
@@ -569,7 +572,13 @@ function planDocOps(
     const merged = merge3(baseMd, targetMd, current, prefer);
     for (const c of merged.conflicts)
       report.push(`conflict in ${key} resolved for ${record}: git '${c.ours}' / doc '${c.theirs}'`);
-    if (sameText(merged.text, current)) return;
+    const seen = (t: string) => words(plainAndSpans(t).plain).map(normWord).join(" ");
+    if (sameText(merged.text, current)) {
+      // The doc's words win here, and they are not the file's: someone edited the doc.
+      if (seen(current) !== seen(targetMd) && seen(current) !== seen(baseMd))
+        report.push(`${key}: the doc's text differs from the file's (edited in the doc since the synced revision); pull the doc's change or the two stay apart`);
+      return;
+    }
     const cur = plainAndSpans(current);
     const mer = plainAndSpans(merged.text);
     // Words are found where the doc really has them: its own text and spacing.
@@ -755,7 +764,7 @@ function planDocOps(
   const placed = new Map([...anchors, ...landed, ...nearly]);
 
   // Moves go in file order, each after the block that precedes it in the file.
-  const moveOps: DocOp[] = [];
+  const moveCandidates: { id: string; anchor: string; side: "after" | "before" }[] = [];
   for (const { id, first } of moves) {
     let previous: string | undefined;
     for (let k = first - 1; k >= 0 && previous === undefined; k--) previous = placed.get(k);
@@ -764,10 +773,7 @@ function planDocOps(
     for (let k = first + span; k < file.blocks.length && next === undefined; k++) next = placed.get(k);
     const anchor = previous !== undefined ? now.top.get(previous) ?? previous : next !== undefined ? now.top.get(next) ?? next : undefined;
     if (anchor === undefined || anchor === id) continue;
-    moveOps.push({
-      op: "move", target: { kind: "blocks", ids: [id] },
-      to: { target: { kind: "blocks", ids: [anchor] }, side: previous !== undefined ? "after" : "before" },
-    });
+    moveCandidates.push({ id, anchor, side: previous !== undefined ? "after" : "before" });
   }
 
   // New blocks that follow one another go in together, as one insert, after the doc block
@@ -913,6 +919,19 @@ function planDocOps(
     } else finalDeletes.push(...group);
   }
   const lastFirst = (list: [number, DocOp][]) => list.sort((x, y) => y[0] - x[0]).map((x) => x[1]);
+  // A block already where it belongs, once the deletes are done, is not moved: the doc refuses a no-op.
+  const gone = new Set(finalDeletes.flatMap((d) => (d.target as { ids: string[] }).ids));
+  const sequence = now.kids.get("root")!.filter((x) => !gone.has(x));
+  const moveOps: DocOp[] = [];
+  for (const { id, anchor, side } of moveCandidates) {
+    const at = sequence.indexOf(id);
+    const to = sequence.indexOf(anchor);
+    if (at < 0 || to < 0) continue;
+    if (side === "after" ? at === to + 1 : at === to - 1) continue;
+    moveOps.push({ op: "move", target: { kind: "blocks", ids: [id] }, to: { target: { kind: "blocks", ids: [anchor] }, side } });
+    sequence.splice(at, 1);
+    sequence.splice(sequence.indexOf(anchor) + (side === "after" ? 1 : 0), 0, id);
+  }
   const ops = [...lastFirst(replaces), ...finalDeletes, ...moveOps, ...lastFirst(inserts)];
   return { rev: now.rev, ops, rewrites, report };
 }

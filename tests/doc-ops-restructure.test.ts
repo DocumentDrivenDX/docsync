@@ -192,7 +192,7 @@ describe("a restructured file written into its doc", () => {
   test("text changed in the doc since the synced revision is not lost", () => {
     const now = XML.replace("Cold tier", "Cold tier, archive");
     const { ops, report } = docOps(OLD, NEW, XML, now, "git");
-    expect(report).toEqual([]);
+    expect(report.join()).toContain("differs from the file");
     expect(JSON.stringify(ops)).not.toContain("Cold tier,");
     const model = new Model(now);
     model.apply(ops);
@@ -202,6 +202,42 @@ describe("a restructured file written into its doc", () => {
   test("rows with formatting in their cells are carried, as text, and named in the report", () => {
     const { report } = docOps(OLD, NEW, XML, XML, "git");
     expect(report).toEqual([]);
+  });
+
+  test("a heading renamed to words that occur earlier in another case hits the heading", () => {
+    const base = "# Doc\n\nDiagram: the system's components and links.\n\n## Components\n\nBody text here.\n";
+    const next = base.replace("## Components", "## 2.1 Components");
+    const xml = docOf(base);
+    const { ops, report } = docOps(base, next, xml, xml, "git");
+    expect(report).toEqual([]);
+    const model = new Model(xml);
+    model.apply(ops);
+    expect(model.units()).toEqual(fileUnits(next));
+    expect(JSON.stringify(ops)).toContain('"nth":2');
+  });
+
+  test("a doc edited since the synced revision, with the file unchanged there, is reported", () => {
+    const base = "# Doc\n\nFirst paragraph here.\n\nSecond paragraph here.\n";
+    const xml = docOf(base);
+    const damaged = xml.replace("First paragraph here.", "2.1 C First paragraph here.");
+    const { ops, report } = docOps(base, base, xml, damaged, "git");
+    expect(ops).toEqual([]);
+    expect(report.join()).toContain("differs from the file");
+  });
+
+  test("moves already in place are not sent again after inserts landed", () => {
+    const first = docOpBatches(OLD, NEW, XML, XML, "git", 1000);
+    const landed = new Model(XML);
+    for (const b of first.batches) landed.apply(b.ops);
+    // The doc now holds the file; run again from the same OLD.
+    const again = docOps(OLD, NEW, XML, landed.xml(), "git");
+    expect(again.ops.filter((o) => o.op === "move")).toEqual([]);
+    // And with only the inserts landed, moves that remain apply cleanly.
+    const partial = new Model(XML);
+    partial.apply(first.batches[0]!.ops.filter((o) => o.op === "insert"));
+    const rest = docOps(OLD, NEW, XML, partial.xml(), "git");
+    const m2 = new Model(partial.xml());
+    m2.apply(rest.ops);
   });
 
   test("a batch size that is not a whole number is refused", () => {

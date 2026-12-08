@@ -1012,7 +1012,9 @@ describe("write-back", () => {
     const now = draft(["Alpha one two.", "Beta three FOUR.", "Gamma five six."]);
     const out = sync("Alpha one two.\n\nBeta three four.\n\nGamma five six.\n",
       "Beta three four.\n\nGamma five six.\n\nDelta seven eight nine.\n", xml, now);
-    expect(out.report).toEqual([]);
+    // The doc's own edit of "four" is kept and named.
+    expect(out.report.length).toBe(1);
+    expect(out.report[0]).toContain("differs from the file");
     expect(out.ops.map((o) => o.op)).toEqual(["delete", "insert"]);
   });
 

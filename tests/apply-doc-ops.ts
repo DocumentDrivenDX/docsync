@@ -99,7 +99,9 @@ export class Model {
         let seen = 0;
         let done = false;
         for (const t of texts) {
-          for (let at = t.text.indexOf(needle); at >= 0 && !done; at = t.text.indexOf(needle, at + 1)) {
+          // The doc matches a quoted phrase without regard to case, across the whole doc.
+          const lower = t.text.toLowerCase();
+          for (let at = lower.indexOf(needle.toLowerCase()); at >= 0 && !done; at = lower.indexOf(needle.toLowerCase(), at + 1)) {
             if (++seen === nth) {
               const content = ((op.with as Record<string, unknown>).from as { content: string }).content;
               t.set(t.text.slice(0, at) + content + t.text.slice(at + needle.length));
@@ -138,10 +140,12 @@ export class Model {
       } else if (op.op === "move") {
         const spot = this.find((target.ids as string[])[0]!);
         if (!spot) throw new Error(`block_gone ${(target.ids as string[])[0]}`);
-        const [node] = spot.list.splice(spot.at, 1);
         const to = op.to as { target: { ids: string[] }; side: string };
-        const at = this.find(to.target.ids[0]!);
-        if (!at) throw new Error(`block_gone ${to.target.ids[0]}`);
+        const near = this.find(to.target.ids[0]!);
+        if (!near) throw new Error(`block_gone ${to.target.ids[0]}`);
+        if (near.list === spot.list && near.at + (to.side === "before" ? -1 : 1) === spot.at) throw new Error("no_op: already there");
+        const [node] = spot.list.splice(spot.at, 1);
+        const at = this.find(to.target.ids[0]!)!;
         at.list.splice(at.at + (to.side === "before" ? 0 : 1), 0, node!);
       } else if (op.op === "insert") {
         const spot = this.find((target.ids as string[])[0]!);
