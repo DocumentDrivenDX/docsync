@@ -1,0 +1,252 @@
+// Google Sheets and Microsoft Graph. The fixtures are the only responses these
+// tests see, and a curl on the path must not be run.
+import { describe, expect, test } from "bun:test";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, existsSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { o365ItemPath, o365Session } from "../../src/sheet/o365.ts";
+import { type Transport } from "../../src/sheet/http.ts";
+import { ledger, type RowInput } from "./make.ts";
+
+const CLI = join(import.meta.dir, "../../src/cli.ts");
+const ID = "sheetTest1";
+const GOOGLE = "https://sheets.googleapis.com/v4/spreadsheets";
+const GRAPH = "https://graph.microsoft.com/v1.0";
+const ITEM = `${GRAPH}/me/drive/root:/Documents/ledger.xlsx:`;
+const BASE = `${GRAPH}/drives/drive1/items/item1`;
+
+const HEADER = ["citation_id", "chapter", "status", "verdict", "fix", "reviewer", "note"];
+
+function values(rows: string[][]): string[][] {
+  return [HEADER, ...rows];
+}
+
+function googleFixture(body: string[][], post?: { json: unknown; expectBody: unknown }): string {
+  const dir = mkdtempSync(join(tmpdir(), "docsync-fixture-"));
+  const file = join(dir, "google.json");
+  const table: Record<string, { status: number; json: unknown; expectBody?: unknown }> = {
+    [`GET ${GOOGLE}/${ID}?fields=sheets.properties.title`]: {
+      status: 200, json: { sheets: [{ properties: { title: "Citations" } }] },
+    },
+    [`GET ${GOOGLE}/${ID}/values/${encodeURIComponent("Citations")}?majorDimension=ROWS&valueRenderOption=FORMULA`]: {
+      status: 200, json: { range: "Citations!A1:G2", majorDimension: "ROWS", values: body },
+    },
+  };
+  if (post) table[`POST ${GOOGLE}/${ID}/values:batchUpdate`] = { status: 200, json: post.json, expectBody: post.expectBody };
+  writeFileSync(file, JSON.stringify(table));
+  return file;
+}
+
+function graphFixture(body: { formulas: unknown[][]; values: unknown[][] }, post?: { json: unknown; expectBody: unknown }): string {
+  const dir = mkdtempSync(join(tmpdir(), "docsync-fixture-"));
+  const file = join(dir, "graph.json");
+  const table: Record<string, { status: number; json: unknown; expectBody?: unknown }> = {
+    [`GET ${ITEM}`]: {
+      status: 200,
+      json: {
+        id: "item1", name: "ledger.xlsx",
+        file: { mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" },
+        parentReference: { driveId: "drive1" },
+      },
+    },
+    [`GET ${BASE}/workbook/worksheets?$select=id,name`]: {
+      status: 200, json: { value: [{ id: "ws1", name: "Citations" }] },
+    },
+    [`GET ${BASE}/workbook/worksheets/ws1/usedRange?$select=address,formulas,values`]: {
+      status: 200, json: { address: "Citations!A1:G2", formulas: body.formulas, values: body.values },
+    },
+  };
+  if (post) table[`POST ${GRAPH}/$batch`] = { status: 200, json: post.json, expectBody: post.expectBody };
+  writeFileSync(file, JSON.stringify(table));
+  return file;
+}
+
+const update = {
+  spreadsheetId: ID,
+  totalUpdatedRows: 1, totalUpdatedColumns: 1, totalUpdatedCells: 1, totalUpdatedSheets: 1,
+  responses: [{ spreadsheetId: ID, updatedRange: "'Citations'!B2", updatedRows: 1, updatedColumns: 1, updatedCells: 1 }],
+};
+
+function setup(kind: "google" | "o365") {
+  const root = mkdtempSync(join(tmpdir(), "docsync-remote-"));
+  const repo = join(root, "repo");
+  const config = join(root, "config");
+  const bin = join(root, "bin");
+  mkdirSync(repo);
+  mkdirSync(config);
+  mkdirSync(bin);
+  const log = join(root, "curl.log");
+  writeFileSync(join(bin, "curl"), `#!/bin/sh\necho "$@" >> "${log}"\nexit 0\n`, { mode: 0o755 });
+  writeFileSync(join(config, `${kind}.json`), JSON.stringify({ access_token: "ya29.test-token" }), { mode: 0o600 });
+  const git = (...args: string[]) => {
+    const r = Bun.spawnSync(["git", "-C", repo, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", ...args]);
+    if (r.exitCode !== 0) throw new Error(r.stderr.toString());
+    return r.stdout.toString();
+  };
+  git("init", "-q");
+  const items: RowInput[] = [{ citation_id: "c1", chapter: "1", status: "not_checked", reviewer: "Ada" }];
+  writeFileSync(join(repo, "ledger.json"), ledger(items));
+  git("add", "-A");
+  git("commit", "-qm", "start");
+  const run = (fixture: string, ...args: string[]) => {
+    const r = Bun.spawnSync([process.execPath, CLI, ...args], {
+      cwd: repo,
+      env: {
+        ...process.env,
+        PATH: `${bin}:${process.env.PATH ?? ""}`,
+        DOCSYNC_CONFIG_DIR: config,
+        DOCSYNC_SHEET_FIXTURE: fixture,
+        DOCSYNC_CURL_LOG: log,
+      },
+    });
+    return { code: r.exitCode, out: r.stdout.toString(), err: r.stderr.toString() };
+  };
+  const ok = (fixture: string, ...args: string[]) => {
+    const r = run(fixture, ...args);
+    if (r.code !== 0) throw new Error(`${args.join(" ")}: ${r.out}${r.err}`);
+    return r.out;
+  };
+  return { root, repo, git, run, ok, log, items };
+}
+
+describe("remote sheets", () => {
+  test("a Google Sheet round trip uses the fixture and does not run curl", () => {
+    const s = setup("google");
+    const body = values([["c1", "1", "not_checked", "supported", "", "Ada", ""]]);
+    const fixture = googleFixture(body, {
+      expectBody: { valueInputOption: "RAW", data: [{ range: "'Citations'!B2", values: [["2"]] }] },
+      json: update,
+    });
+    const bound = s.ok(fixture, "sheet", "bind", "ledger.json", "--google", ID, "--name", "cites");
+    expect(bound).toContain("hosted copy");
+    expect(bound).toContain("pull brings it into the ledger");
+    expect(readFileSync(join(s.repo, ".docsync.json"), "utf8")).not.toContain("ya29.test-token");
+    s.git("add", "-A");
+    s.git("commit", "-qm", "bind");
+    const pulled = s.ok(fixture, "sheet", "pull", "ledger.json", "--write");
+    expect(pulled).toContain("c1 verdict: '' -> 'supported'");
+    expect(JSON.parse(readFileSync(join(s.repo, "ledger.json"), "utf8")).rows[0]?.verdict).toBe("supported");
+    s.git("add", "-A");
+    s.git("commit", "-qm", "pull");
+    const ledgerText = readFileSync(join(s.repo, "ledger.json"), "utf8").replace('"chapter": "1"', '"chapter": "2"');
+    writeFileSync(join(s.repo, "ledger.json"), ledgerText);
+    s.git("add", "-A");
+    s.git("commit", "-qm", "chapter");
+    const pushed = s.ok(fixture, "sheet", "push", "ledger.json", "--write");
+    expect(pushed).toContain("c1 chapter: '1' -> '2'");
+    expect(existsSync(s.log)).toBe(false);
+  });
+
+  test("an Office 365 workbook round trip uses the fixture and does not run curl", () => {
+    const s = setup("o365");
+    const row = ["c1", "1", "not_checked", "supported", "", "Ada", ""];
+    const fixture = graphFixture(
+      { formulas: values([row]), values: values([row]) },
+      {
+        expectBody: {
+          requests: [{
+            id: "1", method: "PATCH",
+            url: "/drives/drive1/items/item1/workbook/worksheets/ws1/range(address='B2')",
+            headers: { "Content-Type": "application/json" },
+            body: { values: [["2"]] },
+          }],
+        },
+        json: {
+          responses: [{
+            id: "1", status: 200, headers: { "Content-Type": "application/json" },
+            body: { address: "B2", values: [["2"]] },
+          }],
+        },
+      },
+    );
+    expect(s.ok(fixture, "sheet", "bind", "ledger.json", "--o365", "/Documents/ledger.xlsx", "--sheet", "Citations", "--name", "cites")).toContain("hosted copy");
+    s.git("add", "-A");
+    s.git("commit", "-qm", "bind");
+    s.ok(fixture, "sheet", "pull", "ledger.json", "--write");
+    expect(JSON.parse(readFileSync(join(s.repo, "ledger.json"), "utf8")).rows[0]?.verdict).toBe("supported");
+    s.git("add", "-A");
+    s.git("commit", "-qm", "pull");
+    writeFileSync(join(s.repo, "ledger.json"), readFileSync(join(s.repo, "ledger.json"), "utf8").replace('"chapter": "1"', '"chapter": "2"'));
+    s.git("add", "-A");
+    s.git("commit", "-qm", "chapter");
+    expect(s.ok(fixture, "sheet", "push", "ledger.json", "--write")).toContain("c1 chapter: '1' -> '2'");
+    expect(existsSync(s.log)).toBe(false);
+  });
+
+  test("a reply that is not the recorded shape writes nothing", () => {
+    const s = setup("google");
+    const dir = mkdtempSync(join(tmpdir(), "docsync-bad-"));
+    const fixture = join(dir, "bad.json");
+    writeFileSync(fixture, JSON.stringify({
+      [`GET ${GOOGLE}/${ID}?fields=sheets.properties.title`]: {
+        status: 200, json: { sheets: [{ properties: { title: "Citations" } }], extra: true },
+      },
+    }));
+    const refused = s.run(fixture, "sheet", "bind", "ledger.json", "--google", ID);
+    expect(refused.code).toBe(1);
+    expect(refused.err).toContain("not the shape");
+    expect(existsSync(join(s.repo, ".docsync.json"))).toBe(false);
+    expect(existsSync(s.log)).toBe(false);
+    const graph = setup("o365");
+    const bad = join(dir, "bad-graph.json");
+    writeFileSync(bad, JSON.stringify({
+      [`GET ${ITEM}`]: { status: 200, json: { id: "item1", name: "ledger.xlsx", file: { mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }, extra: true } },
+    }));
+    const again = graph.run(bad, "sheet", "bind", "ledger.json", "--o365", "/Documents/ledger.xlsx");
+    expect(again.code).toBe(1);
+    expect(again.err).toContain("not the shape");
+    expect(existsSync(join(graph.repo, ".docsync.json"))).toBe(false);
+  });
+
+  test("a sharing link with a query is refused before any request", () => {
+    const s = setup("o365");
+    const fixture = graphFixture({ formulas: values([["c1", "1", "not_checked", "", "", "", ""]]), values: values([["c1", "1", "not_checked", "", "", "", ""]]) });
+    const refused = s.run(fixture, "sheet", "bind", "ledger.json", "--o365", "https://contoso.sharepoint.com/x?e=secret-token");
+    expect(refused.code).toBe(1);
+    expect(refused.err).toContain("query");
+    expect(existsSync(join(s.repo, ".docsync.json"))).toBe(false);
+    expect(existsSync(s.log)).toBe(false);
+    expect(JSON.stringify(refused)).not.toContain("secret-token");
+  });
+
+  test("a later Office 365 batch that is the wrong shape does not pretend the write finished", () => {
+    let posts = 0;
+    const transport: Transport = {
+      request(req) {
+        if (req.method === "GET" && req.url === ITEM) {
+          return { status: 200, body: JSON.stringify({
+            id: "item1", name: "ledger.xlsx",
+            file: { mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" },
+            parentReference: { driveId: "drive1" },
+          }) };
+        }
+        if (req.url.startsWith(`${BASE}/workbook/worksheets?`))
+          return { status: 200, body: JSON.stringify({ value: [{ id: "ws1", name: "Citations" }] }) };
+        if (req.method === "POST") {
+          posts += 1;
+          if (posts === 1) {
+            return { status: 200, body: JSON.stringify({ responses: Array.from({ length: 20 }, (_, i) => ({
+              id: String(i + 1), status: 200, headers: { "Content-Type": "application/json" },
+              body: { address: "B2", values: [["x"]] },
+            })) }) };
+          }
+          return { status: 200, body: JSON.stringify({ responses: [], extra: true }) };
+        }
+        throw new Error(req.url);
+      },
+    };
+    const session = o365Session("/Documents/ledger.xlsx", transport, "ya29.test-token");
+    const edits = Array.from({ length: 21 }, (_, i) => ({ op: "set" as const, row: i + 2, column: "chapter", value: "x" }));
+    expect(() => session.write({ tab: "Citations", headers: ["citation_id", "chapter"], rows: [] }, edits)).toThrow(/earlier batch/);
+    expect(posts).toBe(2);
+  });
+
+  test("locations that would carry a secret or leave the drive are refused", () => {
+    expect(o365ItemPath("/Documents/ledger.xlsx")).toBe("/me/drive/root:/Documents/ledger.xlsx:");
+    expect(o365ItemPath("https://contoso.sharepoint.com/personal/a/ledger")).toMatch(/^\/shares\/u!/);
+    expect(() => o365ItemPath("/Documents/../ledger.xlsx")).toThrow(/drive path/);
+    expect(() => o365ItemPath("https://graph.microsoft.com/v1.0/me/drive/items/1?e=secret")).toThrow(/query/);
+    expect(() => o365ItemPath("https://contoso.sharepoint.com/x#fragment")).toThrow(/fragment/);
+    expect(() => o365ItemPath("/Files/book.xlsx?access_token=abc")).toThrow(/token/);
+  });
+});

@@ -49,8 +49,22 @@ For Word files:
 - **No Word file goes into git.** A text snapshot of the last synced state does.
   Before a push replaces a file, the old one is kept in `.git/docsync-backups/`.
 
-See the designs for [Claude Docs](docs/design.md) and [Word files](docs/word.md)
-for the rules and for what has and has not been tested.
+It does the same with a **spreadsheet ledger**: one row per citation, answered
+in an `.xlsx` file, a Google Sheet, or an Office 365 workbook. docsync moves
+the cells. It does not decide whether a citation is supported.
+
+- **Rows match on `citation_id`**, not on position. The ledger file says which
+  columns the file owns and which the sheet owns.
+- **Nothing is written without `--write`.**
+- **The sheet is a hosted copy** when it is a Google Sheet or an Office 365
+  workbook. Anyone it is shared with can read it. This has not been tested
+  against a live account. Try a copy first.
+- **No `.xlsx` and no token go into git.** A text snapshot of the last synced
+  cells does.
+
+See the designs for [Claude Docs](docs/design.md), [Word files](docs/word.md),
+and [spreadsheet ledgers](docs/sheet.md) for the rules and for what has and has
+not been tested.
 
 ## Install
 

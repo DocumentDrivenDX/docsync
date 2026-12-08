@@ -1,4 +1,5 @@
-// The docsync command line. It works on files only and never uses the network.
+// The docsync command line. Claude Docs and Word stay on local files. A Google
+// Sheet or an Office 365 workbook is read over HTTPS, and only there.
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
@@ -11,6 +12,7 @@ import {
 import { Doc, docOps, editsFromRead } from "./claude-docs.ts";
 import { applyText, parse, prepare, refuseCrlf, Refused, splitFrontMatter } from "./markdown.ts";
 import { bindWord, create, importDocx, locateWord, pullWord, pushWord, statusWord, type Options } from "./docx/cli.ts";
+import { SheetUsage, sheetMain } from "./sheet/cli.ts";
 import { Conflicted, merge3 } from "./merge.ts";
 import { parseXml, XmlError } from "./xml.ts";
 
@@ -34,7 +36,15 @@ for a Word file:
   docsync locate FILE --word DOCX           say where this machine's copy is
   docsync status FILE
   docsync pull FILE [--prefer git|doc] [--guard PROGRAM] [--write] [--accept-loss]
-  docsync push FILE [--prefer git|doc] [--write] [--accept-loss]`;
+  docsync push FILE [--prefer git|doc] [--write] [--accept-loss]
+
+for a spreadsheet ledger:
+  docsync sheet bind LEDGER --xlsx PATH [--name NAME] [--sheet TAB]
+  docsync sheet bind LEDGER --google SPREADSHEET-ID [--sheet TAB] [--name NAME]
+  docsync sheet bind LEDGER --o365 ITEM-URL-OR-DRIVE-PATH [--sheet TAB] [--name NAME]
+  docsync sheet status LEDGER
+  docsync sheet pull LEDGER [--write]
+  docsync sheet push LEDGER [--write]`;
 
 class Usage extends Error {}
 
@@ -47,6 +57,10 @@ const options = {
   connector: { type: "string" },
   record: { type: "string" },
   word: { type: "string" },
+  xlsx: { type: "string" },
+  google: { type: "string" },
+  o365: { type: "string" },
+  sheet: { type: "string" },
   name: { type: "string" },
   prefer: { type: "string" },
   guard: { type: "string" },
@@ -94,6 +108,7 @@ function showDiff(current: string, result: string): void {
 function docEntry(root: string, path: string): Binding {
   const entry = entryFor(root, path);
   if (entry.tool === "word") throw new Refused(`${path} is bound to a Word file; use pull and push`);
+  if (entry.tool === "sheet") throw new Refused(`${path} is bound to a spreadsheet; use sheet pull and sheet push`);
   return entry;
 }
 
@@ -115,6 +130,21 @@ export function main(argv: string[], cwd = process.cwd()): number {
     console.log(pkg.version);
     return 0;
   }
+  if (command === "sheet") {
+    const foreign = [
+      values.old && "--old", values.delta && "--delta", values.now && "--now", values.edits && "--edits",
+      values.origin && "--origin", values.connector && "--connector", values.record && "--record",
+      values.word && "--word", values.prefer && "--prefer", values.guard && "--guard",
+      values["synced-rev"] && "--synced-rev", values["base-commit"] && "--base-commit",
+      values["from-binding"] && "--from-binding", values["accept-loss"] && "--accept-loss",
+    ].filter((item): item is string => Boolean(item));
+    return sheetMain(positionals.slice(1), {
+      xlsx: values.xlsx, google: values.google, o365: values.o365, name: values.name, tab: values.sheet,
+      write: values.write, foreign: foreign.join(" ") || undefined,
+    }, cwd);
+  }
+  if (values.xlsx !== undefined || values.google !== undefined || values.o365 !== undefined || values.sheet !== undefined)
+    throw new Usage("spreadsheet commands start with sheet");
   if (!command || !name || positionals.length > 2) throw new Usage("name a command and a file");
   const at = (path: string) => resolve(cwd, path);
   const need = (key: keyof typeof options): string => {
@@ -142,8 +172,12 @@ export function main(argv: string[], cwd = process.cwd()): number {
   });
   if (command === "bind" && values.word !== undefined) return bindWord(file, word());
   if (command === "locate") return locateWord(file, at(need("word")));
-  if (command === "pull") return pullWord(file, word());
-  if (command === "push") return pushWord(file, word());
+  if (command === "pull" || command === "push") {
+    const { root, path } = locate(file);
+    const tool = loadBindings(root).find((entry) => entry.path === path)?.tool;
+    if (tool === "sheet") throw new Refused(`${path} is bound to a spreadsheet; use sheet ${command}`);
+    return command === "pull" ? pullWord(file, word()) : pushWord(file, word());
+  }
   if (command === "status" && isWordBound(file)) return statusWord(file);
 
   const current = read(file);
@@ -184,8 +218,11 @@ export function main(argv: string[], cwd = process.cwd()): number {
       const { root, path } = locate(file);
       if (committedBodySha(root, path) !== bodySha(current))
         throw new Refused("the file's body differs from the committed one; commit it first so the base is in history");
-      if (loadBindings(root).some((e) => e.path === path && e.tool === "word"))
+      const held = loadBindings(root).find((e) => e.path === path);
+      if (held?.tool === "word")
         throw new Refused(`${path} is bound to a Word file; a file has one binding. Remove that entry first`);
+      if (held?.tool === "sheet")
+        throw new Refused(`${path} is bound to a spreadsheet; a file has one binding. Remove that entry first`);
       const connector = values.connector;
       const entry: Binding = {
         path, tool: "claude-docs", origin: need("origin"), ...(connector ? { connector } : {}),
@@ -264,7 +301,7 @@ if (import.meta.main) {
       console.error(`refused: ${e.message}`);
       process.exitCode = 1;
     } else {
-      const kind = e instanceof Usage ? "usage" : e instanceof XmlError ? "bad XML" : "error";
+      const kind = e instanceof Usage || e instanceof SheetUsage ? "usage" : e instanceof XmlError ? "bad XML" : "error";
       console.error(`${kind}: ${(e as Error).message}`);
       if (e instanceof Usage) console.error(USAGE);
       process.exitCode = 2;
