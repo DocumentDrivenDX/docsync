@@ -76,3 +76,49 @@ export function escapeFootnotes(text: string): string {
     .map((part, i) => (i % 2 ? part : part.replace(/(?<!\\)\[\^([^\]\s]+)\]/g, "\\[\\^$1\\]")))
     .join("");
 }
+
+const PUA = 0xe000;
+
+/**
+ * Markdown as the words a reader sees: escapes resolved, code, emphasis, strike and
+ * link syntax removed. `spans` lists what was marked, so two texts can be told apart
+ * by formatting alone.
+ */
+export function plainAndSpans(md: string): { plain: string; spans: string[] } {
+  const spans: string[] = [];
+  const hide = (t: string) => t.replace(ESCAPED, (_, c: string) => String.fromCharCode(PUA + c.charCodeAt(0)));
+  const show = (t: string) => t.replace(/[-]/g, (c) => String.fromCharCode(c.charCodeAt(0) - PUA));
+  const plain = hide(md)
+    .split(/(`+[^`]*`+)/)
+    .map((part, i) => {
+      if (i % 2) {
+        const inner = part.replace(/^`+\s?|\s?`+$/g, "");
+        spans.push("code:" + inner);
+        return inner;
+      }
+      let t = part;
+      t = t.replace(/\[((?:[^\[\]]|\[[^\]]*\])*)\]\(([^)\s]*)\)/g, (_, text: string, href: string) => {
+        spans.push("link:" + href);
+        return text;
+      });
+      t = t.replace(/(\*\*|__)(?=\S)([\s\S]*?\S)\1/g, (_, _m, inner: string) => {
+        spans.push("bold:" + inner);
+        return inner;
+      });
+      t = t.replace(/~~(?=\S)([\s\S]*?\S)~~/g, (_, inner: string) => {
+        spans.push("strike:" + inner);
+        return inner;
+      });
+      t = t.replace(/(?<![\p{L}\p{N}*])\*(?=\S)([^*]*?\S)\*(?![\p{L}\p{N}*])/gu, (_, inner: string) => {
+        spans.push("italic:" + inner);
+        return inner;
+      });
+      t = t.replace(/(?<![\p{L}\p{N}_])_(?=\S)([^_]*?\S)_(?![\p{L}\p{N}_])/gu, (_, inner: string) => {
+        spans.push("italic:" + inner);
+        return inner;
+      });
+      return t;
+    })
+    .join("");
+  return { plain: show(plain), spans: spans.map(show) };
+}

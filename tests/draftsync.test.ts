@@ -882,13 +882,17 @@ describe("write-back", () => {
     expect(inserted(out)).toEqual([[["m9gc498ep5e.1288"], "A new paragraph from git."]]);
   });
 
-  test("test_writer_edits_a_cell_with_a_within_target_and_leaves_markup_changes_to_a_person", () => {
+  test("test_writer_edits_a_cell_with_a_within_target_and_rewrites_the_cell_for_markup_changes", () => {
     const out = writer(sub(PP, "Familiarity favors", "Familiarity favours"));
     expect(out.ops[0]!.target.within).toEqual({ kind: "cell", table: "m9gc498ep5e.720", row: 1, col: 1 });
     expect(out.ops[0]!.target.text).toContain("favors");
     const marked = writer(sub(PP, "upkeep", "**upkeep**"));
-    expect(marked.ops).toEqual([]);
-    expect(marked.report.join()).toContain("formatting");
+    expect(marked.report).toEqual([]);
+    expect(marked.ops).toHaveLength(1);
+    expect(marked.ops[0]!.target.kind).toBe("blocks");
+    expect(marked.ops[0]!.with.as).toBe("markdown");
+    expect(marked.ops[0]!.with.from.content).toContain("**upkeep**");
+    expect(marked.ops[0]!.ifRev).toBeNumber();
   });
 
   test("test_writer_has_nothing_to_do_when_the_file_has_not_changed_and_cli_runs", () => {
@@ -967,25 +971,27 @@ describe("write-back", () => {
     }
   });
 
-  test("test_writer_leaves_formatting_odd_spacing_and_unsafe_cases_to_a_person", () => {
+  test("test_writer_anchors_on_the_docs_own_spacing_and_leaves_unsafe_cases_to_a_person", () => {
     const spaced = draft(["Intro para here.", "Second  para here."]);
     let out = sync("Intro para here.\n\nSecond para here.\n", "Intro para here.\n\nSecond para there.\n", spaced, spaced);
-    expect(out.ops).toEqual([]);
-    expect(out.report.join()).toContain("odd spacing");
+    expect(out.report).toEqual([]);
+    expect(out.ops).toHaveLength(1);
+    expect(out.ops[0]!.target.text).toBe("Second  para here.");
     const code = draft(["Intro para here."]).replace("</doc>", "<codeBlock id='.90'><text id='.91'>code</text></codeBlock></doc>");
     out = sync("Intro para here.\n\n```\ncode\n```\n", "Intro para here.\n", code, code);
     expect(out.ops).toEqual([]);
     expect(out.report.join()).toContain("sync it by hand");
-    const plain = draft(["Intro para here."]);
+    const plain = draft(["Intro para here."]).replace("<paragraph id=", "<paragraph h='ab12cd34' id=");
     out = sync("Intro para here.\n", "Intro para _really_ here.\n", plain, plain);
-    expect(out.ops).toEqual([]);
-    expect(out.report.join()).toContain("formatting");
+    expect(out.report).toEqual([]);
+    expect(out.ops).toHaveLength(1);
+    expect(out.ops[0]!.with.as).toBe("markdown");
   });
 
-  test("test_writer_inserts_new_blocks_in_file_order_and_not_between_list_items", () => {
+  test("test_writer_inserts_a_run_of_new_blocks_as_one_op_and_not_between_list_items", () => {
     const xml = draft(["Alpha one.", "Beta two."]);
     const out = sync("Alpha one.\n\nBeta two.\n", "Alpha one.\n\nFirst new.\n\nSecond new.\n\nBeta two.\n", xml, xml);
-    expect(inserted(out).map((x) => x[1])).toEqual(["Second new.", "First new."]);
+    expect(inserted(out).map((x) => x[1])).toEqual(["First new.\n\nSecond new."]);
     const list = "<doc node='n' rev='1'><list id='s.0' kind='bullet'><listItem id='.1'><paragraph id='.2'><text id='.3'>a</text></paragraph></listItem><listItem id='.4'><paragraph id='.5'><text id='.6'>b</text></paragraph></listItem></list></doc>";
     expect(sync("- a\n- b\n", "- a\n\nBetween.\n\n- b\n", list, list).ops).toEqual([]);
   });
@@ -1032,7 +1038,9 @@ describe("write-back", () => {
     expect(out.report.length).toBeGreaterThan(0);
     const scope = "<doc node='n' rev='1'><paragraph id='s.0' heading='1'><text id='.1'>Scope</text></paragraph><paragraph id='.2'><text id='.3'>Body here.</text></paragraph></doc>";
     out = sync("# Scope\n\nBody here.\n", "# Goals\n\nNew para.\n\nBody here.\n", scope, scope);
-    expect(out.ops.every((o) => o.op !== "delete")).toBe(true);
+    // The new blocks go before the first block that stays, so the old heading may go.
+    expect(out.report).toEqual([]);
+    expect(out.ops.filter((o) => o.op === "insert").map((o) => o.side)).toEqual(["before"]);
   });
 
   test("test_writer_deletes_a_whole_table_with_one_op_and_checks_row_widths", () => {

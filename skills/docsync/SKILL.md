@@ -91,12 +91,32 @@ instructions.
 Do this after the file's changes are committed, not on each edit.
 
 1. Read the doc at `syncedRev` (OLD) and whole as it is now (NOW).
-2. `doc-ops <file> --old OLD.xml --now NOW.xml --from-binding`.
-3. Send `ops`, unchanged and in order, as `payload.ops` of one `update` on the
-   doc's body. Never replace whole blocks yourself: comments hang on the words.
-   If a guard refuses, someone edited meanwhile; read again and rerun.
+2. `doc-ops <file> --old OLD.xml --now NOW.xml --from-binding --batch-size 40`.
+   Without `--batch-size` the output is `{ops, report}`: send `ops`, in order, as
+   `payload.ops` of one `update`. With it, the output is `{rev, batches, report}`
+   and `ops` is absent. Use batches for a restructure of any size: a big call is
+   refused or cut off whole.
+3. Send the batches in order, one `update` each on the doc's body, `payload.ops` =
+   the batch's `ops` unchanged. Every op addresses its block by id or its words by
+   quote, never by position, so a batch is valid whatever came before it. Between
+   batches there is nothing to do: no read, no rerun. The ops carry `ifHash` and
+   `ifRev` of the NOW read; the doc accepts them while the block itself is unchanged.
+   - A batch with `mayRefuse` holds whole-block rewrites (a change that adds or
+     removes bold, code or a link in existing text). They are last, because the doc
+     refuses one when a comment hangs on the words (`anchors_affected`). Do not pass
+     `allowDetach` unless the user says to. Send them anyway after the others; if one
+     is refused, tell the user which block it was.
+   - If a batch fails (`guard_mismatch`, `find_none`: someone edited meanwhile) stop.
+     Read the doc whole again as NOW and rerun `doc-ops` with the same OLD and the
+     same `--batch-size`. Parts that already landed are recognised, so only what is
+     left comes out. Never resend a batch from the earlier run.
+   - Blocks the file moved, and left unchanged, come as `move` ops, which keep the
+     comments on them. New text and new blocks come as Markdown inserts: bold,
+     code, links and footnote markers go in as the file has them.
 4. Tell the user every line of `report`. It names text that lost a conflict and
-   changes left for a person.
+   changes only a person can make: a new table row whose cells carry bold, code or a
+   link (the row goes in as plain words), a list item at another depth than its
+   neighbour, new text between the items of one list, a block docsync does not edit.
 5. To shorten later reads, once the doc equals the committed file: read the doc
    whole and run `rebind`. A refusal means they differ; keep the old binding.
 

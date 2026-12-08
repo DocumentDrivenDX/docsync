@@ -98,10 +98,12 @@ describe("file to doc", () => {
     expect(docOps(EDITED, EDITED, AFTER, AFTER, "git")).toEqual({ ops: [], report: [] });
   });
 
-  test("formatting in new words is left to a person", () => {
+  test("formatting in new words rewrites the block, last and apart", () => {
     const { ops, report } = docOps(CHAPTER, CHAPTER.replace("before 1890", "*well* before 1890"), OLD, OLD, "git");
-    expect(ops).toEqual([]);
-    expect(report.join()).toContain("formatting");
+    expect(report).toEqual([]);
+    expect(ops).toHaveLength(1);
+    expect((ops[0] as any).with.as).toBe("markdown");
+    expect((ops[0] as any).ifHash).toBeString();
   });
 
   test("a whole new quote is inserted as one quote", () => {

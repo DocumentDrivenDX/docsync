@@ -9,7 +9,7 @@ import {
   bodySha, committedBodySha, entryFor, findBase, git, loadBindings, locate, mark, read, saveBinding, sha256, status,
   type Binding,
 } from "./binding.ts";
-import { Doc, docOps, editsFromRead } from "./claude-docs.ts";
+import { Doc, docOpBatches, docOps, editsFromRead } from "./claude-docs.ts";
 import { applyText, parse, prepare, refuseCrlf, Refused, splitFrontMatter } from "./markdown.ts";
 import { bindWord, create, importDocx, locateWord, pullWord, pushWord, statusWord, type Options } from "./docx/cli.ts";
 import { SheetUsage, sheetMain } from "./sheet/cli.ts";
@@ -25,7 +25,7 @@ const USAGE = `usage:
   docsync apply FILE --edits EDITS.json [--from-binding | --base-commit REV]
                 [--prefer git|doc] [--guard PROGRAM] [--write]
   docsync doc-ops FILE --old OLD.xml --now NOW.xml [--from-binding | --base-commit REV]
-                [--prefer git|doc]
+                [--prefer git|doc] [--batch-size N]
   docsync rebind FILE --synced-rev N --old OLD.xml
   docsync version
 
@@ -66,6 +66,7 @@ const options = {
   guard: { type: "string" },
   "synced-rev": { type: "string" },
   "base-commit": { type: "string" },
+  "batch-size": { type: "string" },
   "from-binding": { type: "boolean" },
   write: { type: "boolean" },
   "accept-loss": { type: "boolean" },
@@ -252,10 +253,14 @@ export function main(argv: string[], cwd = process.cwd()): number {
       print(editsFromRead(read(at(need("old"))), read(at(need("delta"))), baseText()));
       return 0;
     case "doc-ops":
-      print(docOps(
-        baseText(), current, read(at(need("old"))), read(at(need("now"))),
-        side("prefer") ?? (values["from-binding"] ? binding().record : "git"),
-      ));
+      {
+        const args = [
+          baseText(), current, read(at(need("old"))), read(at(need("now"))),
+          side("prefer") ?? (values["from-binding"] ? binding().record : "git"),
+        ] as const;
+        const size = values["batch-size"];
+        print(size === undefined ? docOps(...args) : docOpBatches(...args, Number(size)));
+      }
       return 0;
     case "apply": {
       const parsed = JSON.parse(read(at(need("edits"))));
