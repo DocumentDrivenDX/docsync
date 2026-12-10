@@ -137,12 +137,20 @@ function cellValue(cell: Node, shared: string[]): { text: string; formula: boole
   throw new Refused(`a cell is type ${type}, which this version does not read`);
 }
 
+const MAX_COLUMN = 16_384;
+
+function columnNumberOf(letters: string): number {
+  if (letters.length > 3) damaged(`column ${letters} is past XFD`);
+  let col = 0;
+  for (const ch of letters) col = col * 26 + (ch.charCodeAt(0) - 64);
+  if (col < 1 || col > MAX_COLUMN) damaged(`column ${letters} is past XFD`);
+  return col;
+}
+
 function columnIndex(ref: string): { col: number; row: number } {
   const match = /^([A-Z]+)([1-9][0-9]*)$/.exec(ref);
   if (!match) damaged(`a cell reference ${ref} is not a column and a row`);
-  let col = 0;
-  for (const ch of match[1]!) col = col * 26 + (ch.charCodeAt(0) - 64);
-  return { col, row: Number(match[2]) };
+  return { col: columnNumberOf(match[1]!), row: Number(match[2]) };
 }
 
 function readSheet(book: WorkbookMap, tab: string): { grid: Grid; xml: string; path: string } {
@@ -182,6 +190,7 @@ function readSheet(book: WorkbookMap, tab: string): { grid: Grid; xml: string; p
     if (value.formula) throw new Refused(`the header in column ${columnLetters(col)} is a formula`);
     header[col - 1] = value.text.trim();
   }
+  if (header.length > 702) throw new Refused("the sheet has more columns than this version reads");
   for (let i = 0; i < header.length; i++) if (header[i] === undefined) header[i] = "";
   const names = header.filter(Boolean);
   if (new Set(names).size !== names.length) throw new Refused("the sheet repeats a column name");
@@ -286,11 +295,14 @@ function patchXml(xml: string, headers: string[], edits: Edit[]): string {
     else splices.push({ start: sheetData.close, end: sheetData.close, text });
   }
   const dimension = elements(root, "dimension")[0];
-  if (appends.length && dimension && /^[A-Z]+[0-9]+:[A-Z]+[0-9]+$/.test(dimension.attrs.ref ?? "")) {
+  const span = /^([A-Z]+)([1-9][0-9]*):([A-Z]+)([1-9][0-9]*)$/.exec(dimension?.attrs.ref ?? "");
+  if (appends.length && dimension && span) {
     const last = rows.reduce((max, row) => Math.max(max, Number(row.attrs.r) || 0), 1) + appends.length;
     const width = Math.max(headers.length, 1);
+    const nextRef = `${span[1]}${span[2]}:${columnLetters(Math.max(columnNumberOf(span[3]!), width))}${Math.max(Number(span[4]), last)}`;
     const raw = xml.slice(dimension.start, dimension.end);
-    splices.push({ start: dimension.start, end: dimension.end, text: raw.replace(/ref="[^"]*"/, `ref="A1:${columnLetters(width)}${last}"`) });
+    const replaced = raw.replace(/ref=(["'])[^"']*\1/, `ref=$1${nextRef}$1`);
+    if (replaced !== raw) splices.push({ start: dimension.start, end: dimension.end, text: replaced });
   }
   try {
     return splice(xml, splices);

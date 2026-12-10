@@ -67,11 +67,33 @@ function canon(value: unknown): unknown {
   return value;
 }
 
+/** A quoted curl --config value. Backslashes and quotes stay literal. */
+export function quoteCurl(value: string): string {
+  return `"${value.replaceAll("\\", "\\\\").replaceAll("\"", "\\\"")}"`;
+}
+
+function needsCurl(): never {
+  throw new Refused("docsync needs curl to reach a Google Sheet or an Office 365 workbook");
+}
+
+function runCurl(configPath: string) {
+  try {
+    return Bun.spawnSync(["curl", "--proto", "=https", "--max-redirs", "0", "--config", configPath], {
+      stdin: "ignore", stdout: "pipe", stderr: "pipe",
+    });
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === "ENOENT") needsCurl();
+    throw e;
+  }
+}
+
 export function liveTransport(): Transport {
   return {
     request(req) {
-      if (!HOSTS.some((host) => req.url.startsWith(host)) || /[\r\n"]/.test(req.url))
+      if (!HOSTS.some((host) => req.url.startsWith(host)))
         throw new Refused("refusing to call a host that is not Google Sheets or Microsoft Graph");
+      if (/[\s"\\]/.test(req.url))
+        throw new Refused("refusing a sheet URL that contains a space, a quote, or a backslash");
       const dir = mkdtempSync(join(tmpdir(), "docsync-http-"));
       try {
         const bodyPath = join(dir, "body");
@@ -82,25 +104,22 @@ export function liveTransport(): Transport {
           "silent",
           "show-error",
           "max-time = 30",
-          `request = "${req.method}"`,
-          `url = "${req.url}"`,
-          `output = "${outPath}"`,
+          `request = ${quoteCurl(req.method)}`,
+          `url = ${quoteCurl(req.url)}`,
+          `output = ${quoteCurl(outPath)}`,
           'write-out = "%{http_code}"',
         ];
         for (const [key, value] of Object.entries(req.headers)) {
           if (/[\r\n"]/.test(key) || /[\r\n"]/.test(value))
             throw new Refused("a request header has a character this command will not send");
-          lines.push(`header = "${key}: ${value}"`);
+          lines.push(`header = ${quoteCurl(`${key}: ${value}`)}`);
         }
-        if (req.body !== undefined) lines.push(`data-binary = "@${bodyPath}"`);
+        if (req.body !== undefined) lines.push(`data-binary = ${quoteCurl(`@${bodyPath}`)}`);
         writeFileSync(configPath, lines.join("\n") + "\n", { mode: 0o600 });
-        const done = Bun.spawnSync(["curl", "--proto", "=https", "--max-redirs", "0", "--config", configPath], {
-          stdin: "ignore", stdout: "pipe", stderr: "pipe",
-        });
-        if (done.exitCode === 127 || done.exitCode === null)
-          throw new Refused("docsync needs curl to reach a Google Sheet or an Office 365 workbook");
+        const done = runCurl(configPath);
+        if (done.exitCode === 127 || done.exitCode === null) needsCurl();
         const code = done.stdout.toString().trim();
-        if (!/^\d{3}$/.test(code)) {
+        if (done.exitCode !== 0 || !/^[1-5]\d{2}$/.test(code)) {
           const reason = done.stderr.toString().trim().slice(0, 300) || "no reply";
           throw new Refused(`the sheet service could not be reached (${reason}); nothing was written`);
         }
@@ -110,6 +129,14 @@ export function liveTransport(): Transport {
       }
     },
   };
+}
+
+/** What to say when a batch fails after an earlier one was already sent. */
+export function afterEarlierBatch(error: unknown): string {
+  const message = (error instanceof Error ? error.message : String(error)).replace(/; nothing was written/g, "").trim();
+  if (message.includes("the ledger was not changed")) return message;
+  const stem = message.replace(/[.\s]+$/, "");
+  return `${stem}. An earlier batch was sent; the ledger was not changed. Look at the sheet before running this again.`;
 }
 
 export function callJson(transport: Transport, req: HttpRequest, ok: number[] = [200]): unknown {

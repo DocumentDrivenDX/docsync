@@ -60,6 +60,31 @@ describe("xlsx", () => {
     expect(readXlsx(bytes, "Citations").rows[0]?.cells.chapter).toBe("2");
   });
 
+  test("appending a row does not shrink a dimension that reaches past the header", () => {
+    const bytes = workbook([{ name: "Citations", rows: cite("1") }]);
+    const widen = (quote: "\"" | "'") => {
+      const xml = worksheetXml(bytes, "Citations").replace('ref="A1:H2"', `ref=${quote}A1:J2${quote}`);
+      return writeZip(replaceParts(readZip(bytes), new Map([["xl/worksheets/sheet1.xml", xml]])));
+    };
+    const append = { op: "append" as const, values: { citation_id: "c2", chapter: "3", status: "current", verdict: "", fix: "", reviewer: "", note: "" } };
+    expect(worksheetXml(patchXlsx(widen("\""), "Citations", [append]), "Citations")).toContain('ref="A1:J3"');
+    expect(worksheetXml(patchXlsx(widen("'"), "Citations", [append]), "Citations")).toContain("ref='A1:J3'");
+  });
+
+  test("a column past XFD, or a sheet wider than this version reads, is refused", () => {
+    const bytes = workbook([{ name: "Citations", rows: [["citation_id"], ["c1"]] }]);
+    const withHeaderCell = (ref: string) => {
+      const xml = worksheetXml(bytes, "Citations").replace(
+        "</row>",
+        `<c r="${ref}" t="inlineStr"><is><t>x</t></is></c></row>`,
+      );
+      return writeZip(replaceParts(readZip(bytes), new Map([["xl/worksheets/sheet1.xml", xml]])));
+    };
+    expect(() => readXlsx(withHeaderCell("AAAA1"), "Citations")).toThrow(/past XFD/);
+    expect(() => readXlsx(withHeaderCell("XFE1"), "Citations")).toThrow(/past XFD/);
+    expect(() => readXlsx(withHeaderCell("AAA1"), "Citations")).toThrow(/more columns/);
+  });
+
   test("an appended row keeps an extra column and expands the dimension", () => {
     const bytes = workbook([{
       name: "Citations",

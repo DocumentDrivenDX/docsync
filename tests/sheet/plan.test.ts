@@ -80,6 +80,16 @@ describe("plan", () => {
     expect(plan.advanced.map((item) => item.id)).toEqual(["c2"]);
   });
 
+  test("a row with no base keeps the ledger's sheet-owned cells", () => {
+    const ledgerRows = rows([{ citation_id: "c1", chapter: "2", status: "current", reviewer: "" }]);
+    const sheet = grid([{ citation_id: "c1", chapter: "1", status: "not_checked", reviewer: "Ada" }]);
+    const empty: Snapshot = { version: 1, reader: 1, tab: "Citations", file: {}, sheet: {} };
+    const plan = planPush(ledgerRows, sheet, empty);
+    const next = snapshotAfterPush(ledgerRows, empty, plan);
+    expect(next.sheet.c1).toMatchObject({ reviewer: "" });
+    expect(next.file.c1).toMatchObject({ chapter: "2", status: "current" });
+  });
+
   test("when both sides already agree, the base catches up and the sheet is not written", () => {
     const ledgerRows = rows([{ citation_id: "c1", chapter: "same", status: "current" }]);
     const sheet = grid([{ citation_id: "c1", chapter: "same", status: "current" }]);

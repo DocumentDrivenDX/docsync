@@ -111,8 +111,11 @@ A row on the sheet that the ledger does not have is listed and not added.
 
 The snapshot is `.docsync/sheet/<name>.json`. It holds the sheet-owned cells
 and the file-owned cells from the last sync, keyed by `citation_id`. The file
-side is there so a later push can see that both sides changed. It is committed
-with the binding. It holds no path and no token.
+side is there so a later push can see that both sides changed. Bind records
+the ledger's cells. A value the sheet already has, and the ledger does not,
+is a sheet change until pull. A row left on the sheet as `retired` is not a
+sheet change. The snapshot is committed with the binding. It holds no path
+and no token.
 
 Older Claude Doc and Word bindings do not have `backend`, `tab`, or `target`,
 and a binding that is not a sheet is refused if it does.
@@ -134,8 +137,10 @@ changes become inline strings, so the shared-string table is left alone.
 Everything else is copied through, compressed bytes and all.
 
 The header is row 1, starting at column A. A workbook with macros, or one that
-uses Strict Open XML, is refused. If the patched workbook does not read back
-as intended, nothing is written.
+uses Strict Open XML, is refused. A cell past column XFD, or more columns than
+this version reads, is refused. If the patched workbook does not read back
+as intended, nothing is written. Appending a row extends the worksheet's
+dimension. It does not shrink a range that already reaches past the header.
 
 The file checks are the same ones a Word file gets. An online-only file, an
 iCloud placeholder, a file that changes while it is read, an owner file
@@ -159,8 +164,9 @@ been tested against a live Google account. Try a copy first.
 Reads ask only for the fields the tests record. A response with any other
 field is refused, and nothing is written. Writes use `values:batchUpdate` with
 `RAW`, in batches. A later batch can fail after an earlier one was sent. The
-ledger is not changed in that case, and the message says to look at the sheet
-before running the command again.
+ledger is not changed in that case. The message says to look at the sheet
+before running the command again, and it does not also say that nothing was
+written.
 
 ## Office 365
 
@@ -187,9 +193,10 @@ not been tested against a live tenant. Try a copy first.
 
 Reads use the worksheet `usedRange` and ask only for `address`, `formulas`, and
 `values`. The range has to start at A1. Writes go through Graph `$batch`, in
-batches of 20. The same rule as Google applies: a reply that is not the
-recorded shape writes nothing, and a later batch can fail after an earlier one
-was sent. The ledger is left unchanged, and the message says so.
+batches of 20. One batch can apply some of its updates and fail the rest. A
+later batch can fail after an earlier one was sent. The ledger is left
+unchanged. The message says to look at the sheet, and it does not claim that
+nothing was written once a batch has been sent.
 
 ## What has been tested
 

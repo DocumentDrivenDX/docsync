@@ -2,7 +2,7 @@
 // not the recorded shape is refused, and the ledger is not written.
 import { Refused } from "../markdown.ts";
 import { checkTab, columnLetters, columnNumber, gridFromTable, rangeStart, type Edit, type Grid, type Session } from "./grid.ts";
-import { callJson, cellTable, exact, type Transport } from "./http.ts";
+import { afterEarlierBatch, callJson, cellTable, exact, type Transport } from "./http.ts";
 
 const GRAPH = "https://graph.microsoft.com/v1.0";
 const XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
@@ -22,13 +22,13 @@ export function o365ItemPath(locator: string): string {
     return `/me/drive/root:/${path}:`;
   }
   if (locator.startsWith("https://graph.microsoft.com/v1.0/")) {
-    if (/[?#]/.test(locator) || locator.includes("..") || /https:\/\/[^/]*@/.test(locator))
-      throw new Refused("the Graph item URL must not carry a query, a fragment, or a user name");
+    if (/[?#\s\\]/.test(locator) || locator.includes("..") || /https:\/\/[^/]*@/.test(locator))
+      throw new Refused("the Graph item URL must not carry a query, a fragment, a space, a backslash, or a user name");
     return locator.slice(GRAPH.length).replace(/\/$/, "");
   }
   if (locator.startsWith("https://")) {
-    if (/[?#]/.test(locator) || /https:\/\/[^/]*@/.test(locator))
-      throw new Refused("a sharing link must not carry a query, a fragment, or a user name; pass a drive path or a Graph item URL");
+    if (/[?#\s\\]/.test(locator) || /https:\/\/[^/]*@/.test(locator))
+      throw new Refused("a sharing link must not carry a query, a fragment, a space, or a backslash; pass a drive path or a Graph item URL");
     return `/shares/u!${Buffer.from(locator, "utf8").toString("base64url")}/driveItem`;
   }
   throw new Refused("the Office 365 location must be a drive path starting with /, a Graph item URL, or an https sharing link");
@@ -86,11 +86,25 @@ function readBatch(data: unknown, ids: string[]): void {
   if (!Array.isArray(root.responses) || root.responses.length !== ids.length)
     throw new Refused("the update is not the shape this version reads");
   const seen = new Set<string>();
+  const failures: number[] = [];
+  let wrote = 0;
+  for (const item of root.responses) {
+    if (!plain(item) || typeof item.id !== "string" || !ids.includes(item.id) || seen.has(item.id) || typeof item.status !== "number")
+      throw new Refused("the update is not the shape this version reads");
+    seen.add(item.id);
+    if (item.status === 200) wrote += 1;
+    else failures.push(item.status);
+  }
+  if (failures.length) {
+    const status = failures[0];
+    if (wrote > 0) {
+      const cells = wrote === 1 ? "1 cell" : `${wrote} cells`;
+      throw new Refused(`a batch wrote ${cells} and then replied ${status}; the ledger was not changed. Look at the sheet before running this again.`);
+    }
+    throw new Refused(`the sheet service replied ${status}; nothing was written`);
+  }
   for (const item of root.responses) {
     const row = exact(item, ["id", "status", "body"], ["headers"], "an update");
-    if (typeof row.id !== "string" || !ids.includes(row.id) || seen.has(row.id) || row.status !== 200)
-      throw new Refused("the update is not the shape this version reads");
-    seen.add(row.id);
     if (row.headers !== undefined) {
       if (!plain(row.headers) || Object.values(row.headers).some((value) => typeof value !== "string"))
         throw new Refused("an update is not the shape this version reads");
@@ -169,7 +183,7 @@ export function o365Session(locator: string, transport: Transport, token: string
           sent = true;
         } catch (e) {
           if (!sent) throw e;
-          throw new Refused(`${(e as Error).message} An earlier batch was sent; the ledger was not changed. Look at the sheet before running this again.`);
+          throw new Refused(afterEarlierBatch(e));
         }
       }
     },

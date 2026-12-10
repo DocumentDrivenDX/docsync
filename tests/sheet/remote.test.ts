@@ -5,7 +5,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, existsSync } from 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { o365ItemPath, o365Session } from "../../src/sheet/o365.ts";
-import { type Transport } from "../../src/sheet/http.ts";
+import { liveTransport, quoteCurl, type Transport } from "../../src/sheet/http.ts";
 import { ledger, type RowInput } from "./make.ts";
 
 const CLI = join(import.meta.dir, "../../src/cli.ts");
@@ -28,7 +28,7 @@ function googleFixture(body: string[][], post?: { json: unknown; expectBody: unk
     [`GET ${GOOGLE}/${ID}?fields=sheets.properties.title`]: {
       status: 200, json: { sheets: [{ properties: { title: "Citations" } }] },
     },
-    [`GET ${GOOGLE}/${ID}/values/${encodeURIComponent("Citations")}?majorDimension=ROWS&valueRenderOption=FORMULA`]: {
+    [`GET ${GOOGLE}/${ID}/values/${encodeURIComponent("'Citations'")}?majorDimension=ROWS&valueRenderOption=FORMULA`]: {
       status: 200, json: { range: "Citations!A1:G2", majorDimension: "ROWS", values: body },
     },
   };
@@ -248,5 +248,84 @@ describe("remote sheets", () => {
     expect(() => o365ItemPath("https://graph.microsoft.com/v1.0/me/drive/items/1?e=secret")).toThrow(/query/);
     expect(() => o365ItemPath("https://contoso.sharepoint.com/x#fragment")).toThrow(/fragment/);
     expect(() => o365ItemPath("/Files/book.xlsx?access_token=abc")).toThrow(/token/);
+    expect(() => o365ItemPath("https://graph.microsoft.com/v1.0/me/drive/root:/a\\b.xlsx:")).toThrow(/backslash/);
+    expect(() => o365ItemPath("https://contoso.sharepoint.com/personal/a b")).toThrow(/space/);
+  });
+
+  test("a Graph batch that writes some cells names the partial write", () => {
+    const transport: Transport = {
+      request(req) {
+        if (req.method === "GET" && req.url === ITEM) {
+          return { status: 200, body: JSON.stringify({
+            id: "item1", name: "ledger.xlsx",
+            file: { mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" },
+            parentReference: { driveId: "drive1" },
+          }) };
+        }
+        if (req.url.startsWith(`${BASE}/workbook/worksheets?`))
+          return { status: 200, body: JSON.stringify({ value: [{ id: "ws1", name: "Citations" }] }) };
+        if (req.method === "POST") {
+          return { status: 200, body: JSON.stringify({ responses: [
+            { id: "1", status: 200, body: { address: "B2", values: [["x"]] } },
+            { id: "2", status: 429, body: { error: { code: "tooManyRequests" } } },
+          ] }) };
+        }
+        throw new Error(req.url);
+      },
+    };
+    const session = o365Session("/Documents/ledger.xlsx", transport, "ya29.test-token");
+    const edits = [
+      { op: "set" as const, row: 2, column: "chapter", value: "x" },
+      { op: "set" as const, row: 3, column: "chapter", value: "y" },
+    ];
+    expect(() => session.write({ tab: "Citations", headers: ["citation_id", "chapter"], rows: [] }, edits))
+      .toThrow(/a batch wrote 1 cell and then replied 429/);
+  });
+
+  test("a later batch does not say that nothing was written", () => {
+    let posts = 0;
+    const transport: Transport = {
+      request(req) {
+        if (req.method === "GET" && req.url === ITEM) {
+          return { status: 200, body: JSON.stringify({
+            id: "item1", name: "ledger.xlsx",
+            file: { mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" },
+            parentReference: { driveId: "drive1" },
+          }) };
+        }
+        if (req.url.startsWith(`${BASE}/workbook/worksheets?`))
+          return { status: 200, body: JSON.stringify({ value: [{ id: "ws1", name: "Citations" }] }) };
+        if (req.method === "POST") {
+          posts += 1;
+          if (posts === 1) {
+            return { status: 200, body: JSON.stringify({ responses: Array.from({ length: 20 }, (_, i) => ({
+              id: String(i + 1), status: 200, body: { address: "B2", values: [["x"]] },
+            })) }) };
+          }
+          return { status: 500, body: "{}" };
+        }
+        throw new Error(req.url);
+      },
+    };
+    const session = o365Session("/Documents/ledger.xlsx", transport, "ya29.test-token");
+    const edits = Array.from({ length: 21 }, (_, i) => ({ op: "set" as const, row: i + 2, column: "chapter", value: "x" }));
+    let message = "";
+    try {
+      session.write({ tab: "Citations", headers: ["citation_id", "chapter"], rows: [] }, edits);
+    } catch (e) {
+      message = (e as Error).message;
+    }
+    expect(message).toContain("An earlier batch was sent");
+    expect(message).not.toContain("nothing was written");
+    expect(posts).toBe(2);
+  });
+
+  test("a sheet URL with a backslash is refused before curl runs", () => {
+    expect(quoteCurl("C:\\temp\\out")).toBe("\"C:\\\\temp\\\\out\"");
+    expect(() => liveTransport().request({
+      method: "GET",
+      url: "https://graph.microsoft.com/v1.0/me\\drive",
+      headers: {},
+    })).toThrow(/backslash/);
   });
 });
