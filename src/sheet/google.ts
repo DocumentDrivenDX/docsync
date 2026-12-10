@@ -2,7 +2,7 @@
 // record. A reply with any other field is refused, and nothing is written.
 import { Refused } from "../markdown.ts";
 import { checkTab, columnLetters, columnNumber, gridFromTable, rangeStart, type Edit, type Grid, type Session } from "./grid.ts";
-import { callJson, cellTable, exact, type Transport } from "./http.ts";
+import { afterEarlierBatch, callJson, cellTable, exact, type Transport } from "./http.ts";
 
 const BASE = "https://sheets.googleapis.com/v4/spreadsheets";
 const ID = /^[A-Za-z0-9_-]{8,128}$/;
@@ -82,7 +82,7 @@ export function googleSession(id: string, transport: Transport, token: string): 
       checkTab(tab);
       const data = callJson(transport, {
         method: "GET",
-        url: `${BASE}/${encodeURIComponent(id)}/values/${encodeURIComponent(tab)}?majorDimension=ROWS&valueRenderOption=FORMULA`,
+        url: `${BASE}/${encodeURIComponent(id)}/values/${encodeURIComponent(quoteTab(tab))}?majorDimension=ROWS&valueRenderOption=FORMULA`,
         headers,
       });
       const root = exact(data, ["range", "majorDimension"], ["values"], "the sheet");
@@ -109,7 +109,7 @@ export function googleSession(id: string, transport: Transport, token: string): 
           sent = true;
         } catch (e) {
           if (!sent) throw e;
-          throw new Refused(`${(e as Error).message} An earlier batch was sent; the ledger was not changed. Look at the sheet before running this again.`);
+          throw new Refused(afterEarlierBatch(e));
         }
       }
     },

@@ -11,11 +11,6 @@ export interface PushPlan {
   lines: string[];
   /** Rows whose file-owned base should move to the ledger. Appended rows also reset sheet-owned cells. */
   advanced: { id: string; resetSheet: boolean }[];
-  /**
-   * Sheet-owned cells for a row that had no base, copied from the sheet.
-   * An appended row does not use this: its sheet-owned cells come from the ledger, which was just written.
-   */
-  adopted: Record<string, Record<string, string>>;
   /** Keys that left the ledger and were marked retired, or were already retired. */
   retired: string[];
 }
@@ -32,7 +27,6 @@ export function planPush(ledger: Ledger, grid: Grid, base: Snapshot): PushPlan {
   const index = indexRows(ledger, grid, lines);
   const edits: Edit[] = [];
   const advanced: PushPlan["advanced"] = [];
-  const adopted: PushPlan["adopted"] = {};
   const retired: string[] = [];
   const owned = fileColumns(ledger).filter((column) => column.id !== KEY);
   const present = new Set(ledger.rows.map((row) => keyOf(ledger, row)));
@@ -74,7 +68,6 @@ export function planPush(ledger: Ledger, grid: Grid, base: Snapshot): PushPlan {
     }
     // Both sides may already agree on a new value. The base still has to catch up, or status stays dirty.
     const fileMoved = !!was && owned.some((column) => cell(row, column.id) !== (was[column.id] ?? ""));
-    if (!was) adopted[id] = pick(sheetRow.cells, sheetColumns(ledger));
     if (writing.length || !was || fileMoved) advanced.push({ id, resetSheet: false });
   }
 
@@ -98,7 +91,7 @@ export function planPush(ledger: Ledger, grid: Grid, base: Snapshot): PushPlan {
     edits.push({ op: "set", row: sheetRow.number, column: "status", value: "retired" });
     lines.push(`${id} status: ${show(current)} -> 'retired'`);
   }
-  return { edits, lines, advanced, adopted, retired };
+  return { edits, lines, advanced, retired };
 }
 
 export function planPull(ledger: Ledger, grid: Grid): PullPlan {
@@ -165,8 +158,8 @@ export function snapshotAfterPush(ledger: Ledger, base: Snapshot, plan: PushPlan
     const row = ledger.rows.find((candidate) => keyOf(ledger, candidate) === item.id);
     if (!row) continue;
     next.file[item.id] = pick(row, fileColumns(ledger));
-    if (item.resetSheet) next.sheet[item.id] = pick(row, sheetColumns(ledger));
-    else if (!next.sheet[item.id]) next.sheet[item.id] = plan.adopted[item.id] ?? pick(row, sheetColumns(ledger));
+    // A row with no base takes the ledger's sheet-owned cells. Copying the sheet's would hide an unpulled edit.
+    if (item.resetSheet || !next.sheet[item.id]) next.sheet[item.id] = pick(row, sheetColumns(ledger));
   }
   return next;
 }

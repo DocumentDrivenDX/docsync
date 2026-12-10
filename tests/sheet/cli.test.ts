@@ -263,11 +263,65 @@ describe("sheet commands", () => {
     expect(s.run("bind", "ledger.json", "--origin", "https://example.invalid/d", "--synced-rev", "1").err).toContain("one binding");
     expect(s.run("bind", "ledger.json", "--xlsx", s.xlsx).err).toContain("start with sheet");
     expect(s.run("sheet", "pull", "ledger.json", "--word", s.xlsx).code).toBe(2);
+    expect(s.run("sheet", "pull", "ledger.json", "--word", "").code).toBe(2);
+    expect(s.run("sheet", "status", "ledger.json", "--xlsx", "").code).toBe(2);
     expect(s.run("sheet").code).toBe(2);
     expect(s.run("sheet", "bind").code).toBe(2);
     expect(s.run("sheet", "dance", "ledger.json").code).toBe(2);
     const fresh = setup();
     expect(fresh.run("sheet", "status", "ledger.json").code).toBe(1);
+  });
+
+  test("bind records the ledger, so an unpulled sheet cell is a sheet change", () => {
+    const s = setup([{ citation_id: "c1", chapter: "1", status: "not_checked", verdict: "" }]);
+    s.book([{ citation_id: "c1", chapter: "1", status: "not_checked", verdict: "supported" }]);
+    s.bind();
+    const status = JSON.parse(s.ok("sheet", "status", "ledger.json"));
+    expect(status.fileChangedSinceBase).toBe(false);
+    expect(status.sheetChangedSinceBase).toBe(true);
+    const snap = JSON.parse(readFileSync(join(s.repo, ".docsync/sheet/cites.json"), "utf8")) as {
+      sheet: Record<string, { verdict?: string }>;
+    };
+    expect(snap.sheet.c1?.verdict).toBe("");
+  });
+
+  test("a ledger-only edit is not a sheet change, and a retired row does not stay dirty", () => {
+    const s = setup([{ citation_id: "c1", chapter: "1", status: "current", reviewer: "Ada" }]);
+    s.bind();
+    s.put([]);
+    s.commit();
+    const pending = JSON.parse(s.ok("sheet", "status", "ledger.json"));
+    expect(pending.fileChangedSinceBase).toBe(true);
+    expect(pending.sheetChangedSinceBase).toBe(false);
+    s.ok("sheet", "push", "ledger.json", "--write");
+    const after = JSON.parse(s.ok("sheet", "status", "ledger.json"));
+    expect(after.fileChangedSinceBase).toBe(false);
+    expect(after.sheetChangedSinceBase).toBe(false);
+    expect(readXlsx(readFileSync(s.xlsx), "Citations").rows[0]?.cells.status).toBe("retired");
+  });
+
+  test("a relative workbook path uses the caller's directory, and a missing one is refused", () => {
+    const s = setup();
+    const missing = s.run("sheet", "bind", "ledger.json", "--xlsx", join(s.shared, "missing.xlsx"), "--name", "cites");
+    expect(missing.code).toBe(1);
+    expect(missing.err).toContain("no file");
+    writeFileSync(join(s.shared, ".missing.xlsx.icloud"), "");
+    const placeholder = s.run("sheet", "bind", "ledger.json", "--xlsx", join(s.shared, "missing.xlsx"), "--name", "cites");
+    expect(placeholder.code).toBe(1);
+    expect(placeholder.err).toContain("iCloud");
+    const relative = join("..", "Shared Folder", "Citations ledger.xlsx");
+    const bound = Bun.spawnSync([process.execPath, CLI, "sheet", "bind", "ledger.json", "--xlsx", relative, "--name", "cites"], {
+      cwd: s.root,
+      env: { ...process.env, DOCSYNC_CWD: s.repo },
+    });
+    expect(bound.exitCode).toBe(0);
+    expect(bound.stdout.toString()).toContain("bound");
+    expect(s.git("config", "--local", "--get", "docsync.sheet.cites.path").trim()).toBe(realpathSync(s.xlsx));
+    rmSync(join(s.repo, ".docsync/sheet/cites.json"));
+    const pushed = s.run("sheet", "push", "ledger.json");
+    expect(pushed.code).toBe(1);
+    expect(pushed.err).toContain("base snapshot");
+    expect(pushed.err).toContain("missing");
   });
 });
 

@@ -132,13 +132,14 @@ export function main(argv: string[], cwd = process.cwd()): number {
     return 0;
   }
   if (command === "sheet") {
+    const named = (flag: string, value: unknown) => (value !== undefined ? flag : undefined);
     const foreign = [
-      values.old && "--old", values.delta && "--delta", values.now && "--now", values.edits && "--edits",
-      values.origin && "--origin", values.connector && "--connector", values.record && "--record",
-      values.word && "--word", values.prefer && "--prefer", values.guard && "--guard",
-      values["synced-rev"] && "--synced-rev", values["base-commit"] && "--base-commit",
-      values["from-binding"] && "--from-binding", values["accept-loss"] && "--accept-loss",
-    ].filter((item): item is string => Boolean(item));
+      named("--old", values.old), named("--delta", values.delta), named("--now", values.now), named("--edits", values.edits),
+      named("--origin", values.origin), named("--connector", values.connector), named("--record", values.record),
+      named("--word", values.word), named("--prefer", values.prefer), named("--guard", values.guard),
+      named("--synced-rev", values["synced-rev"]), named("--base-commit", values["base-commit"]),
+      named("--from-binding", values["from-binding"]), named("--accept-loss", values["accept-loss"]),
+    ].filter((item): item is string => item !== undefined);
     return sheetMain(positionals.slice(1), {
       xlsx: values.xlsx, google: values.google, o365: values.o365, name: values.name, tab: values.sheet,
       write: values.write, foreign: foreign.join(" ") || undefined,

@@ -6,11 +6,11 @@ import {
   bodySha, committedBodySha, loadBindings, locate, mark, marked, read, tryGit, type Binding, type SheetBackend,
 } from "../binding.ts";
 import { Refused, refuseCrlf } from "../markdown.ts";
-import { readWorkbook, replaceWorkbook } from "./files.ts";
+import { digest, readWorkbook, replaceWorkbook } from "./files.ts";
 import { googleSession } from "./google.ts";
-import { checkTab, indexRows, type Grid, type GridRow, type Session } from "./grid.ts";
+import { checkTab, indexRows, type Grid, type Session } from "./grid.ts";
 import { fixtureTransport, liveTransport, type Transport } from "./http.ts";
-import { KEY, VERDICTS, cell, fileColumns, keyOf, ledgerText, parseLedger, pick, sheetColumns, show, type Column, type Ledger } from "./ledger.ts";
+import { KEY, VERDICTS, cell, fileColumns, keyOf, ledgerText, parseLedger, pick, sheetColumns, show, type Ledger } from "./ledger.ts";
 import { o365Session } from "./o365.ts";
 import { planPull, planPush, snapshotAfterPull, snapshotAfterPush } from "./plan.ts";
 import {
@@ -59,7 +59,7 @@ function xlsxSession(path: string, root: string): Session {
       const next = patchXlsx(bytes, grid.tab, edits);
       const backup = replaceWorkbook(path, next, sha, backupDir(root));
       bytes = Buffer.from(next);
-      sha = readWorkbook(path).sha;
+      sha = digest(next);
       notes.push(`wrote ${path}`, `the file it replaced is kept at ${backup}`);
     },
   };
@@ -93,12 +93,6 @@ function bound(file: string): BoundFile {
   return { root, path, file, entry, text, ledger: parseLedger(text) };
 }
 
-function fromSheet(row: GridRow, columns: Column[]): Record<string, string> {
-  const out: Record<string, string> = {};
-  for (const column of columns) out[column.id] = row.cells[column.id] ?? "";
-  return out;
-}
-
 function fileChanged(ledger: Ledger, base: Snapshot): boolean {
   const ids = ledger.rows.map((row) => keyOf(ledger, row));
   const known = Object.keys(base.file);
@@ -115,9 +109,7 @@ function sheetChanged(ledger: Ledger, grid: Grid, base: Snapshot): boolean {
   const noted: string[] = [];
   const index = indexRows(ledger, grid, noted);
   if (noted.length) return true;
-  const ids = new Set(ledger.rows.map((row) => keyOf(ledger, row)));
-  for (const row of ledger.rows) {
-    const id = keyOf(ledger, row);
+  for (const id of Object.keys(base.file)) {
     const sheetRow = index.get(id);
     if (!sheetRow) return true;
     for (const column of ledger.columns) {
@@ -126,15 +118,32 @@ function sheetChanged(ledger: Ledger, grid: Grid, base: Snapshot): boolean {
       if (there !== was) return true;
     }
   }
-  for (const id of index.keys()) if (!ids.has(id)) return true;
+  const status = ledger.columns.find((column) => column.id === "status" && column.owner === "file");
+  for (const [id, sheetRow] of index) {
+    if (base.file[id]) continue;
+    if (status && (sheetRow.cells.status ?? "") === "retired") continue;
+    return true;
+  }
   return false;
+}
+
+/** A path from this machine. A missing file is left for readWorkbook to name. */
+function resolveWorkbook(cwd: string, raw: string): string {
+  const requested = resolve(cwd, raw);
+  try {
+    return realpathSync(requested);
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
+  }
+  readWorkbook(requested);
+  return requested;
 }
 
 function moved(before: Snapshot, after: Snapshot): boolean {
   return tableDigest(before.sheet) !== tableDigest(after.sheet) || tableDigest(before.file) !== tableDigest(after.file) || before.tab !== after.tab;
 }
 
-function bind(file: string, flags: SheetFlags): number {
+function bind(file: string, flags: SheetFlags, cwd: string): number {
   if (flags.write) throw new SheetUsage("sheet bind does not take --write");
   const chosen = [flags.xlsx, flags.google, flags.o365].filter((value) => value !== undefined);
   if (chosen.length !== 1) throw new SheetUsage("sheet bind needs one of --xlsx, --google or --o365");
@@ -158,7 +167,7 @@ function bind(file: string, flags: SheetFlags): number {
   let workbookPath: string | undefined;
   let session: Session;
   if (backend === "xlsx") {
-    workbookPath = realpathSync(flags.xlsx!);
+    workbookPath = resolveWorkbook(cwd, flags.xlsx!);
     // The path is per clone. Binding again points this machine at the file and leaves the committed base alone.
     if (held?.tool === TOOL && held.backend === "xlsx") {
       if (flags.name && flags.name !== nameOf(held))
@@ -218,9 +227,8 @@ function bind(file: string, flags: SheetFlags): number {
   const snapshot: Snapshot = { version: 1, reader: READER, tab, sheet: {}, file: {} };
   for (const row of ledger.rows) {
     const id = keyOf(ledger, row);
-    const sheetRow = index.get(id);
     snapshot.file[id] = pick(row, fileColumns(ledger));
-    snapshot.sheet[id] = sheetRow ? fromSheet(sheetRow, sheetColumns(ledger)) : pick(row, sheetColumns(ledger));
+    snapshot.sheet[id] = pick(row, sheetColumns(ledger));
   }
   const entry: Omit<Binding, "syncedRev" | "baseSha256"> = {
     path, tool: TOOL, origin: `sheet:${name}`, backend, ...(target ? { target } : {}), tab, record: held?.record ?? "git",
@@ -285,11 +293,11 @@ function push(file: string, flags: SheetFlags): number {
   const { root, path, entry, text, ledger } = bound(file);
   if (committedBodySha(root, path) !== bodySha(text))
     throw new Refused("the ledger differs from the committed one; commit it before pushing");
+  const base = loadSnapshot(root, entry);
   const snap = snapshotPath(nameOf(entry));
   const committed = tryGit(root, "show", `HEAD:${snap}`);
   if (!committed.ok || committed.out !== read(join(root, snap)))
     throw new Refused(`${snap} differs from the committed one; commit it with the ledger before pushing`);
-  const base = loadSnapshot(root, entry);
   const session = open(entry, root);
   const grid = session.read(entry.tab!);
   const plan = planPush(ledger, grid, base);
@@ -314,9 +322,9 @@ export function sheetMain(args: string[], flags: SheetFlags, cwd: string): numbe
   const [sub, name, extra] = args;
   if (!sub || !name || extra) throw new SheetUsage("sheet needs a command and a ledger");
   const ledger = resolve(cwd, name);
-  if (sub === "bind") return bind(ledger, flags);
+  if (sub === "bind") return bind(ledger, flags, cwd);
   if (sub === "status" || sub === "pull" || sub === "push") {
-    if (flags.xlsx || flags.google || flags.o365 || flags.name || flags.tab)
+    if (flags.xlsx !== undefined || flags.google !== undefined || flags.o365 !== undefined || flags.name !== undefined || flags.tab !== undefined)
       throw new SheetUsage(`sheet ${sub} takes the ledger${sub === "status" ? "" : " and --write"}`);
     if (sub === "status" && flags.write) throw new SheetUsage("sheet status does not take --write");
     if (sub === "status") return status(ledger);
