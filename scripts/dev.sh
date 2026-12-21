@@ -17,6 +17,12 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 dir=
 [ -z "${2:-}" ] || dir=$(cd "$2" && pwd)
 cd "$root"
+case "${1:-check}" in
+  lint)
+    uv run --script skills/helix/scripts/check-comments.py --base "${BASE:-origin/main}"
+    exit
+    ;;
+esac
 sh scripts/docsync.sh "$root/.tools" setup >/dev/null
 bun="$root/.tools/bun-1.4.5/bun"
 export BUN_INSTALL="$root/.tools/bun-home" BUN_INSTALL_CACHE_DIR="$root/.tools/bun-cache"
