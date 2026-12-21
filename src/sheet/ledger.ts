@@ -10,6 +10,9 @@ export const STATUSES = new Set(["not_checked", "current", "stale", "retired"]);
 
 const ID = /^[A-Za-z_][A-Za-z0-9_-]{0,63}$/;
 
+/** Names that would hit Object.prototype instead of storing a cell or snapshot row. */
+const RESERVED = new Set(["__proto__", "constructor", "prototype"]);
+
 export interface Column {
   id: string;
   owner: "file" | "sheet";
@@ -82,6 +85,7 @@ export function parseLedger(text: string): Ledger {
     const id = entry.id;
     const owner = entry.owner;
     if (typeof id !== "string" || !ID.test(id)) throw new Refused(`a column id must match ${ID}`);
+    if (RESERVED.has(id)) throw new Refused(`the column ${show(id)} is a reserved name`);
     if (seen.has(id)) throw new Refused(`the column ${id} is repeated`);
     seen.add(id);
     if (owner !== "file" && owner !== "sheet") throw new Refused(`the column ${id} must be owned by file or sheet`);
@@ -111,11 +115,13 @@ export function parseLedger(text: string): Ledger {
     }
     for (const [k, v] of Object.entries(entry)) {
       if (seen.has(k)) continue;
+      if (RESERVED.has(k)) throw new Refused(`${show(k)} is a reserved key`);
       if (typeof v !== "string") throw new Refused(`${k} must be text`);
       row[k] = v;
     }
     const id = row[KEY] ?? "";
     if (!id) throw new Refused(`a row has no ${KEY}`);
+    if (RESERVED.has(id)) throw new Refused(`a row has ${KEY} ${show(id)}, which is a reserved name`);
     if (ids.has(id)) throw new Refused(`two rows have ${KEY} ${show(id)}`);
     ids.add(id);
     if (status && row.status !== "" && !STATUSES.has(row.status ?? ""))
