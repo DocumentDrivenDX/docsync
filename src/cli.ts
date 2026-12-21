@@ -213,9 +213,13 @@ export function main(argv: string[], cwd = process.cwd()): number {
       blocks.forEach((b, n) => console.log(`${n}\t${b.kind}\t${lines[b.start]!.slice(0, 70)}`));
       return 0;
     }
-    case "status":
+    case "status": {
+      const { root, path } = locate(file);
+      if (loadBindings(root).find((e) => e.path === path)?.tool === "sheet")
+        throw new Refused(`${path} is bound to a spreadsheet; use sheet status`);
       print(status(file));
       return 0;
+    }
     case "bind": {
       const { root, path } = locate(file);
       if (committedBodySha(root, path) !== bodySha(current))
