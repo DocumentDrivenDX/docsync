@@ -24,8 +24,8 @@ export interface Binding {
   /** Worksheet tab. Set only when `tool` is `sheet`. */
   tab?: string;
   /**
-   * Spreadsheet id or Office 365 location. Set only for a remote sheet.
-   * A local `.xlsx` path is never stored here.
+   * Spreadsheet id or Office 365 location. Never kept in .docsync.json: like
+   * a local `.xlsx` path, a remote target stays in this clone's git config.
    */
   target?: string;
 }
@@ -95,8 +95,11 @@ function complete(entry: unknown): entry is Binding {
 /**
  * Sheet bindings add `backend` and `tab`. Older bindings have neither, and a
  * local `.xlsx` path is not one of the fields: it stays in this clone's git config.
+ * A remote target is not one of the fields either: an older docsync stored it
+ * here, and `allowStoredTarget` lets `sheet bind` read such a file once to drop
+ * the field. Every other read refuses it.
  */
-function sheetProblem(entry: Binding): string | undefined {
+function sheetProblem(entry: Binding, allowStoredTarget = false): string | undefined {
   const e = entry as Binding & Record<string, unknown>;
   const extra = e.backend !== undefined || e.tab !== undefined || e.target !== undefined;
   if (e.tool !== "sheet") {
@@ -106,15 +109,16 @@ function sheetProblem(entry: Binding): string | undefined {
   if (typeof e.backend !== "string" || !(SHEET_BACKENDS as readonly string[]).includes(e.backend))
     return "a sheet binding needs backend xlsx, google, or o365";
   if (typeof e.tab !== "string" || !e.tab) return "a sheet binding needs the worksheet tab";
-  if (e.backend === "xlsx") {
-    if (e.target !== undefined) return "an xlsx binding must not store a path; docsync keeps that path on this machine";
-  } else if (typeof e.target !== "string" || !e.target) {
-    return `a ${e.backend} binding needs a target`;
+  if (e.target !== undefined) {
+    if (allowStoredTarget && e.backend !== "xlsx") return undefined;
+    if (e.backend === "xlsx")
+      return "an xlsx binding must not store a path; docsync keeps that path on this machine";
+    return `${BINDINGS} must not store a ${e.backend} target; docsync keeps it on this machine; run \`sheet bind ${e.path} --${e.backend}\` again`;
   }
   return undefined;
 }
 
-export function loadBindings(root: string): Binding[] {
+export function loadBindings(root: string, allowStoredTarget = false): Binding[] {
   const file = join(root, BINDINGS);
   if (!existsSync(file)) return [];
   let data: { version?: unknown; bindings?: unknown };
@@ -128,15 +132,15 @@ export function loadBindings(root: string): Binding[] {
   const bindings: Binding[] = [];
   for (const entry of data.bindings) {
     if (!complete(entry)) throw new Refused(`${BINDINGS} must hold version 1 and a list of complete \`bindings\``);
-    const problem = sheetProblem(entry);
+    const problem = sheetProblem(entry, allowStoredTarget);
     if (problem) throw new Refused(problem);
     bindings.push(entry);
   }
   return bindings;
 }
 
-export function saveBinding(root: string, entry: Binding): void {
-  const bindings = [...loadBindings(root).filter((e) => e.path !== entry.path), entry].sort((a, b) =>
+export function saveBinding(root: string, entry: Binding, allowStoredTarget = false): void {
+  const bindings = [...loadBindings(root, allowStoredTarget).filter((e) => e.path !== entry.path), entry].sort((a, b) =>
     a.path < b.path ? -1 : 1,
   );
   writeInRepo(root, BINDINGS, JSON.stringify({ version: 1, bindings }, null, 2) + "\n");
