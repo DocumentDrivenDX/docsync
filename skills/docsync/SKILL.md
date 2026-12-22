@@ -228,6 +228,31 @@ sheet before running the command again.
 A local workbook that looks damaged is not written. Say so, and do not try to
 repair it.
 
+## Land in a proposal
+
+When `status` shows `"lands": "proposal"`, or the project says its content
+changes enter only as proposals, a round never writes the working tree. Follow
+"Land the doc's edits" or "Bring in Word's edits", but in place of `--write`
+add `--proposal <out.json>`, with the file outside the repository. Read the diff
+and every line of `report` as before. `docs/proposal.md` is the contract.
+
+1. Ask the user which proposal to use, or create one with the server's
+   proposal tool. Never submit or approve it: those are the person's.
+2. If the proposal already changed the file, read its text, save it outside the
+   repository exactly as returned, and add `--onto <that file>`. On every round
+   after the first into the same proposal, also add `--since <the previous
+   round's proposal file>`.
+3. Check that the proposal's sha256 for the path (or the published one, if the
+   proposal has not changed it) equals `base_sha256`. If not, go back to step 2.
+4. Send `path` and `edits` unchanged to the server's edit tool when `edits` is
+   not empty, and check that the sha256 it returns equals `sha256`. On a
+   conflict or a different sha256, stop and tell the user. Never edit `edits`
+   by hand.
+5. Keep the proposal file for the next round's `--since`.
+
+Write the file's changes into the doc only after the proposal is published and
+the working tree holds the published file.
+
 ## Comments and suggestions
 
 A comment is not part of the text. Read and answer threads with the docs comment

@@ -6,6 +6,9 @@ import { Refused, splitFrontMatter } from "./markdown.ts";
 
 export const BINDINGS = ".docsync.json";
 
+export const LANDINGS = ["working-tree", "proposal"] as const;
+export type Landing = (typeof LANDINGS)[number];
+
 export const SHEET_BACKENDS = ["xlsx", "google", "o365"] as const;
 export type SheetBackend = (typeof SHEET_BACKENDS)[number];
 
@@ -19,6 +22,7 @@ export interface Binding {
   baseSha256: string;
   /** Which side wins a conflict. A sheet binding keeps `git` and holds a row back instead. */
   record: "git" | "doc";
+  lands?: Landing;
   /** Set only when `tool` is `sheet`. */
   backend?: SheetBackend;
   /** Worksheet tab. Set only when `tool` is `sheet`. */
@@ -125,6 +129,9 @@ export function loadBindings(root: string, allowStoredTarget = false): Binding[]
   const bindings: Binding[] = [];
   for (const entry of data.bindings) {
     if (!complete(entry)) throw new Refused(`${BINDINGS} must hold version 1 and a list of complete \`bindings\``);
+    const lands = (entry as Binding).lands;
+    if (lands !== undefined && (!(LANDINGS as readonly unknown[]).includes(lands) || entry.tool === "sheet"))
+      throw new Refused(`${BINDINGS} names lands ${JSON.stringify(lands)}; it is working-tree or proposal, and only on a doc or Word binding`);
     const problem = sheetProblem(entry, allowStoredTarget);
     if (problem) throw new Refused(problem);
     bindings.push(entry);

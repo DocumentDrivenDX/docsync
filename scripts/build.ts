@@ -12,6 +12,7 @@ export const SHIPPED = [
   "docs/design.md",
   "docs/word.md",
   "docs/sheet.md",
+  "docs/proposal.md",
   "package.json",
   "scripts/docsync.sh",
   "skills/docsync",
