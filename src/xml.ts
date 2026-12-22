@@ -13,7 +13,7 @@ const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"'
 function decode(text: string): string {
   return text.replace(/&([^;&]*);|&/g, (whole, name?: string) => {
     if (name !== undefined) {
-      if (name in ENTITIES) return ENTITIES[name]!;
+      if (Object.hasOwn(ENTITIES, name)) return ENTITIES[name]!;
       const m = /^#(?:x([0-9a-fA-F]+)|(\d+))$/.exec(name);
       const code = m ? parseInt(m[1] ?? m[2]!, m[1] ? 16 : 10) : NaN;
       if (code <= 0x10ffff) return String.fromCodePoint(code);
