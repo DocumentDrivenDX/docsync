@@ -43,8 +43,6 @@ function itemBase(data: unknown): string {
   const item = exact(data, ["id", "name", "file"], ["parentReference"], "the workbook");
   if (typeof item.id !== "string" || !item.id || typeof item.name !== "string")
     throw new Refused("the workbook is not the shape this version reads");
-  // Graph nests documented fields under file and parentReference; only the
-  // keys this reader uses are required, so a live driveItem is accepted.
   if (!plain(item.file))
     throw new Refused("the workbook is not the shape this version reads");
   if (item.file.mimeType !== XLSX) throw new Refused("the item is not an xlsx workbook");
