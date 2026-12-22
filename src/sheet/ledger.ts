@@ -10,7 +10,6 @@ export const STATUSES = new Set(["not_checked", "current", "stale", "retired"]);
 
 const ID = /^[A-Za-z_][A-Za-z0-9_-]{0,63}$/;
 
-/** Names that would hit Object.prototype instead of storing a cell or snapshot row. */
 const RESERVED = new Set(["__proto__", "constructor", "prototype"]);
 
 export interface Column {
