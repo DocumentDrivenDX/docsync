@@ -4,6 +4,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { Refused } from "../../src/markdown.ts";
 import { o365ItemPath, o365Session } from "../../src/sheet/o365.ts";
 import { liveTransport, quoteCurl, type Transport } from "../../src/sheet/http.ts";
 import { ledger, type RowInput } from "./make.ts";
@@ -239,6 +240,39 @@ describe("remote sheets", () => {
     const edits = Array.from({ length: 21 }, (_, i) => ({ op: "set" as const, row: i + 2, column: "chapter", value: "x" }));
     expect(() => session.write({ tab: "Citations", headers: ["citation_id", "chapter"], rows: [] }, edits)).toThrow(/earlier batch/);
     expect(posts).toBe(2);
+  });
+
+  test("an Office 365 write refuses a value starting with = before sending a batch", () => {
+    let writes = 0;
+    const transport: Transport = {
+      request(req) {
+        if (req.method === "GET" && req.url === ITEM) {
+          return { status: 200, body: JSON.stringify({
+            id: "item1", name: "ledger.xlsx",
+            file: { mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" },
+            parentReference: { driveId: "drive1" },
+          }) };
+        }
+        if (req.method === "GET" && req.url.startsWith(`${BASE}/workbook/worksheets?`))
+          return { status: 200, body: JSON.stringify({ value: [{ id: "ws1", name: "Citations" }] }) };
+        if (req.method === "POST" || req.method === "PATCH") {
+          writes += 1;
+          return { status: 200, body: "{}" };
+        }
+        throw new Error(req.url);
+      },
+    };
+    const session = o365Session("/Documents/ledger.xlsx", transport, "ya29.test-token");
+    let error: unknown;
+    try {
+      session.write({ tab: "Citations", headers: ["citation_id", "chapter"], rows: [] }, [
+        { op: "set", row: 2, column: "chapter", value: "=1+1" },
+      ]);
+    } catch (e) {
+      error = e;
+    }
+    expect(error).toBeInstanceOf(Refused);
+    expect(writes).toBe(0);
   });
 
   test("locations that would carry a secret or leave the drive are refused", () => {
