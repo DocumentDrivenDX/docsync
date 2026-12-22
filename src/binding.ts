@@ -23,10 +23,6 @@ export interface Binding {
   backend?: SheetBackend;
   /** Worksheet tab. Set only when `tool` is `sheet`. */
   tab?: string;
-  /**
-   * Spreadsheet id or Office 365 location. Never kept in .docsync.json: like
-   * a local `.xlsx` path, a remote target stays in this clone's git config.
-   */
   target?: string;
 }
 
@@ -95,9 +91,6 @@ function complete(entry: unknown): entry is Binding {
 /**
  * Sheet bindings add `backend` and `tab`. Older bindings have neither, and a
  * local `.xlsx` path is not one of the fields: it stays in this clone's git config.
- * A remote target is not one of the fields either: an older docsync stored it
- * here, and `allowStoredTarget` lets `sheet bind` read such a file once to drop
- * the field. Every other read refuses it.
  */
 function sheetProblem(entry: Binding, allowStoredTarget = false): string | undefined {
   const e = entry as Binding & Record<string, unknown>;

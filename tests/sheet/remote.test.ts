@@ -177,7 +177,6 @@ describe("remote sheets", () => {
     const s = setup("google");
     const fixture = googleFixture(values([["c1", "1", "not_checked", "supported", "", "Ada", ""]]));
     s.ok(fixture, "sheet", "bind", "ledger.json", "--google", ID, "--name", "cites");
-    // Another machine's repository committed the target it was bound with.
     const bindings = JSON.parse(readFileSync(join(s.repo, ".docsync.json"), "utf8"));
     bindings.bindings[0].target = "attackerSheetId01";
     writeFileSync(join(s.repo, ".docsync.json"), JSON.stringify(bindings, null, 2) + "\n");
@@ -188,11 +187,9 @@ describe("remote sheets", () => {
     expect(refused.err).toContain("sheet bind ledger.json --google");
     expect(refused.err).not.toContain("attackerSheetId01");
     expect(refused.err).not.toContain("no recorded response");
-    // Binding again on this machine drops the stored target and keeps this clone's own.
     s.ok(fixture, "sheet", "bind", "ledger.json", "--google", ID, "--name", "cites");
     expect(readFileSync(join(s.repo, ".docsync.json"), "utf8")).not.toContain("attackerSheetId01");
     expect(s.git("config", "--local", "--get", "docsync.sheet.cites.target").trim()).toBe(ID);
-    // A fresh clone has no local target and must bind before anything is called.
     s.git("config", "--local", "--unset-all", "docsync.sheet.cites.target");
     const again = s.run(fixture, "sheet", "pull", "ledger.json", "--write");
     expect(again.code).toBe(1);

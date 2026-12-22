@@ -68,7 +68,6 @@ function xlsxSession(path: string, root: string): Session {
 function open(entry: Binding, root: string): Session {
   if (entry.backend === "xlsx") return xlsxSession(location(root, nameOf(entry)), root);
   const backend = entry.backend === "o365" ? "o365" : "google";
-  // The spreadsheet this clone calls is named by this clone, not by the repository.
   const target = remoteTarget(root, nameOf(entry), backend);
   const token = accessToken(backend);
   if (entry.backend === "google") return googleSession(target, transport(), token);
@@ -156,7 +155,6 @@ function bind(file: string, flags: SheetFlags, cwd: string): number {
   const { root, path } = locate(file);
   if (committedBodySha(root, path) !== bodySha(text))
     throw new Refused("the ledger differs from the committed one; commit it first");
-  // An older .docsync.json may still carry a stored target; bind reads it once to drop it.
   const existing = loadBindings(root, true);
   const held = existing.find((entry) => entry.path === path);
   if (held && held.tool !== TOOL)

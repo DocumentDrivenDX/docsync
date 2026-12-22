@@ -1,5 +1,3 @@
-// What a sheet binding keeps: the base snapshot, which is committed, and, per
-// clone, the workbook path or the remote target, which are not.
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
@@ -83,7 +81,6 @@ export function loadSnapshot(root: string, entry: Binding): Snapshot {
   return snapshot;
 }
 
-/** Writes the snapshot and the binding that names it. `allowStoredTarget` lets an older .docsync.json be rewritten once. */
 export function saveState(root: string, entry: Omit<Binding, "syncedRev" | "baseSha256">, snapshot: Snapshot, allowStoredTarget = false): void {
   const text = serialize({ ...snapshot, reader: READER, sheet: sorted(snapshot.sheet), file: sorted(snapshot.file) });
   writeInRepo(root, snapshotPath(nameOf(entry as Binding)), text);
@@ -110,7 +107,6 @@ export const setRemoteTarget = (root: string, name: string, target: string) => {
   git(root, "config", "--local", targetKey(name), target);
 };
 
-/** The remote target comes only from this clone's own git configuration, never from the repository. */
 export function remoteTarget(root: string, name: string, backend: "google" | "o365"): string {
   const r = tryGit(root, "config", "--local", "--get", targetKey(name));
   if (!r.ok || !r.out.trim())
