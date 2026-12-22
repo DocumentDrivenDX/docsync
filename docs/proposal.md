@@ -82,23 +82,36 @@ An empty base file has no text an edit could match, and is refused.
 
 ## Sending it
 
-The proposal tools are the server's. For a server with the tools
-`proposal_create`, `proposal_read`, `proposal_edit_file` and `proposal_put_files`,
-the agent:
+The proposal tools are the server's, and the agent calls them as the signed-in
+person. docsync stays offline. For a server with `proposal_read_file` and
+`proposal_edit_file`, as the Atlas MCP design names them, one round is:
 
-1. Checks that the text it applies to is the base: the proposal's current
-   sha256 for the path, or the published head's sha256 when the proposal has not
-   changed the path, equals `base_sha256`. If not, it reads the proposal's text,
-   saves it outside the repository and runs the round again with `--onto`.
-2. Sends `{proposal, path, edits}` to `proposal_edit_file` when `edits` is not
-   empty, and checks that the returned sha256 equals `sha256`.
-3. If the server reports a conflict or a different sha256, stops and tells the
-   person. It never retries with changed edits.
-4. Keeps the proposal file outside the repository for the next round's
+1. `proposal_read_file {proposal, path}` returns `{path, base_sha256, sha256,
+   bytes_base64}`: the exact current bytes of the file in the proposal. The
+   agent decodes `bytes_base64` to a file outside the repository, byte for byte,
+   and keeps the returned `sha256`.
+2. The round runs with `--onto <that file>`, and with `--since <the previous
+   proposal file>` on every round after the first into the same proposal. The
+   proposal file's `base_sha256` must equal the `sha256` read in step 1; if not,
+   the decoded file is wrong and the agent stops.
+3. When `edits` is not empty, `proposal_edit_file {proposal, path, edits,
+   expect_sha256}` with `edits` unchanged and `expect_sha256` set to the
+   `sha256` read in step 1. The server refuses with `conflict` when the file's
+   current bytes in the proposal differ, so edits never land on text that changed
+   after the read. The agent checks that the returned sha256 equals the proposal
+   file's `sha256`.
+4. On a conflict or a different sha256 it stops and tells the person. It never
+   retries with changed edits. After a conflict, a new round starts at step 1.
+5. It keeps the proposal file outside the repository for the next round's
    `--since`.
 
-A server that takes only whole files gets `bytes_base64` with `base_sha256` as
-the base: `{path, bytes_base64, base_sha256}`.
+Two digests are named alike. The server's `base_sha256` is the file's
+published base, which the proposal records. The proposal file's `base_sha256`
+is the text the edits apply to, which is the proposal's current text when
+`--onto` is used, and is what `expect_sha256` guards.
+
+A server that takes only whole files gets `bytes_base64` with the proposal
+file's `base_sha256` as the expected current digest.
 
 ## Rounds and the binding
 
@@ -123,13 +136,15 @@ repository; bindings with no `lands` writing the working tree as before; and a
 Word pull written as a proposal file with the Markdown file and snapshot
 unchanged.
 
-Not tested: a live MCP server. The sending steps follow a published design
-whose tool schemas are not final, and are not exercised.
+Not tested: a live MCP server. The sending steps follow the Atlas MCP design,
+whose tool schemas are not final until its contract is published, and are not
+exercised.
 
 ## Limits
 
 - Without `--since`, a later round merges from the working tree's file. A
   paragraph that both the doc and the proposal added can then appear twice. Pass
   `--since` on every round after the first.
-- docsync cannot read the proposal. The agent supplies its text with `--onto`.
+- docsync cannot read the proposal. The agent reads it with the server's tool
+  and supplies its text with `--onto`.
 - An older docsync ignores `lands` and would write the working tree.

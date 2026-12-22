@@ -238,16 +238,18 @@ and every line of `report` as before. `docs/proposal.md` is the contract.
 
 1. Ask the user which proposal to use, or create one with the server's
    proposal tool. Never submit or approve it: those are the person's.
-2. If the proposal already changed the file, read its text, save it outside the
-   repository exactly as returned, and add `--onto <that file>`. On every round
-   after the first into the same proposal, also add `--since <the previous
-   round's proposal file>`.
-3. Check that the proposal's sha256 for the path (or the published one, if the
-   proposal has not changed it) equals `base_sha256`. If not, go back to step 2.
-4. Send `path` and `edits` unchanged to the server's edit tool when `edits` is
-   not empty, and check that the sha256 it returns equals `sha256`. On a
-   conflict or a different sha256, stop and tell the user. Never edit `edits`
-   by hand.
+2. Read the file's current bytes in the proposal with `proposal_read_file
+   {proposal, path}`. Decode `bytes_base64` exactly to a file outside the
+   repository, never retyped, and keep the returned `sha256`.
+3. Run the round with `--onto <that file>`. On every round after the first into
+   the same proposal, also add `--since <the previous round's proposal file>`.
+   The proposal file's `base_sha256` must equal the `sha256` from step 2; if not,
+   stop and say so.
+4. When `edits` is not empty, send `proposal_edit_file {proposal, path, edits,
+   expect_sha256}` with `edits` unchanged and `expect_sha256` set to the `sha256`
+   from step 2. Check that the sha256 it returns equals the proposal file's
+   `sha256`. On a conflict or a different sha256, stop and tell the user; a new
+   round starts again at step 2. Never edit `edits` by hand.
 5. Keep the proposal file for the next round's `--since`.
 
 Write the file's changes into the doc only after the proposal is published and
