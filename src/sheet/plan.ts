@@ -83,6 +83,11 @@ export function planPush(ledger: Ledger, grid: Grid, base: Snapshot): PushPlan {
       continue;
     }
     const current = sheetRow.cells.status ?? "";
+    const prior = base.file[id];
+    if (prior && (prior.status ?? "") !== current && current !== "retired") {
+      lines.push(`hold ${id}: changed on both sides: status (sheet ${show(current)}, last synced ${show(prior.status ?? "")})`);
+      continue;
+    }
     retired.push(id);
     if (current === "retired") {
       lines.push(`${id} is not in the ledger and is already retired`);
