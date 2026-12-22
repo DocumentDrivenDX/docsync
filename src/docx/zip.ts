@@ -24,7 +24,7 @@ export function readZip(bytes: Uint8Array, limits = ZIP_LIMITS): Entry[] {
   const data = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   let end = -1;
   for (let i = data.length - 22; i >= Math.max(0, data.length - 65_557); i--)
-    if (data.readUInt32LE(i) === 0x06054b50) {
+    if (data.readUInt32LE(i) === 0x06054b50 && i + 22 + data.readUInt16LE(i + 20) === data.length) {
       end = i;
       break;
     }

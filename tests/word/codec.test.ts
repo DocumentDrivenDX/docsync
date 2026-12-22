@@ -31,6 +31,23 @@ describe("zip", () => {
     expect(() => readZip(good, { ...ZIP_LIMITS, entries: 2 })).toThrow("too many");
     expect(() => readZip(writeZip([newEntry("a", "1"), newEntry("a", "2")]))).toThrow("two entries");
   });
+
+  const withComment = (zip: Buffer, comment: Buffer) => {
+    zip.writeUInt16LE(comment.length, zip.length - 2);
+    return Buffer.concat([zip, comment]);
+  };
+
+  test("an end record comment beginning with an end record signature is skipped", () => {
+    const good = createDocx(CHAPTER);
+    const tricky = withComment(Buffer.from(good), Buffer.concat([Buffer.from([0x50, 0x4b, 0x05, 0x06]), Buffer.alloc(30, 0x41)]));
+    expect(readZip(tricky).map((e) => e.name)).toEqual(readZip(good).map((e) => e.name));
+  });
+
+  test("a plain end record comment still reads", () => {
+    const good = createDocx(CHAPTER);
+    const plain = withComment(Buffer.from(good), Buffer.from("a plain comment"));
+    expect(readZip(plain).map((e) => e.name)).toEqual(readZip(good).map((e) => e.name));
+  });
 });
 
 describe("xml", () => {
