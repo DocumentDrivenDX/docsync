@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { editsBetween, type Edit, FORMAT } from "../src/proposal.ts";
@@ -187,6 +187,52 @@ describe("command line", () => {
     expect(r.get("ch.md")).toBe(CHAPTER);
   });
 
+  test("a doc edit that loses to the proposal's text is reported on stderr and in the report", () => {
+    for (const [prefer, wins] of [[[], "of Zed"], [["--prefer", "doc"], "of Wim"]] as const) {
+      const r = repository();
+      r.run("bind", "ch.md", "--origin", "u", "--synced-rev", "1");
+      r.put("e.json", JSON.stringify({ ops: [{ op: "replace", block: 0, text: "The tide clocks of Wim {#sec-tides}" }] }));
+      const proposed = CHAPTER.replace("of Vell", "of Zed");
+      writeFileSync(join(r.out, "proposed.md"), proposed);
+      const done = r.run("apply", "ch.md", "--edits", "e.json", "--from-binding", "--proposal", join(r.out, "p.json"),
+        "--onto", join(r.out, "proposed.md"), ...prefer);
+      expect(done.code).toBe(0);
+      const winner = prefer.length ? "doc" : "git";
+      expect(done.err).toContain(`conflict resolved for ${winner}: proposal 'Zed' / doc 'Wim'`);
+      const p = r.proposal();
+      expect(p.report).toEqual([`conflict resolved for ${winner}: proposal 'Zed' / doc 'Wim'`]);
+      expect(replay(proposed, p.edits)).toContain(wins);
+    }
+  });
+
+  test("--since alone takes the earlier round's text as the proposal's", () => {
+    const r = repository();
+    r.run("bind", "ch.md", "--origin", "u", "--synced-rev", "1");
+    r.put("e.json", JSON.stringify({ ops: [{ op: "replace", block: 0, text: "The tide clocks of Wim {#sec-tides}" }] }));
+    expect(r.run("apply", "ch.md", "--edits", "e.json", "--from-binding", "--proposal", join(r.out, "p.json")).code).toBe(0);
+    const first = Buffer.from(r.proposal().bytes_base64, "base64").toString("utf8");
+    r.put("e2.json", JSON.stringify({ ops: [{ op: "replace", block: 0, text: "The tide clocks of Wim and Zed {#sec-tides}" }] }));
+    expect(r.run("apply", "ch.md", "--edits", "e2.json", "--from-binding", "--proposal", join(r.out, "p2.json"),
+      "--since", join(r.out, "p.json")).code).toBe(0);
+    const second = r.proposal("p2.json");
+    expect(second).toMatchObject({ onto: "proposal", base_sha256: sha(first) });
+    expect(replay(first, second.edits)).toBe(CHAPTER.replace("of Vell", "of Wim and Zed"));
+  });
+
+  test("a proposal file is not written through a symbolic link or into a missing directory", () => {
+    const r = repository();
+    r.run("bind", "ch.md", "--origin", "u", "--synced-rev", "1");
+    r.put("e.json", JSON.stringify({ ops: [{ op: "replace", block: 0, text: "The tide clocks of Wim {#sec-tides}" }] }));
+    symlinkSync(join(r.dir, "link.json"), join(r.out, "sym.json"));
+    const linked = r.run("apply", "ch.md", "--edits", "e.json", "--from-binding", "--proposal", join(r.out, "sym.json"));
+    expect(linked.code).toBe(1);
+    expect(linked.err).toContain("symbolic link");
+    expect(existsSync(join(r.dir, "link.json"))).toBe(false);
+    const missing = r.run("apply", "ch.md", "--edits", "e.json", "--from-binding", "--proposal", join(r.out, "none", "p.json"));
+    expect(missing.code).toBe(1);
+    expect(missing.err).toContain("does not exist");
+  });
+
   test("a binding without lands keeps writing the working tree, and a bad lands is refused", () => {
     const r = repository();
     r.run("bind", "ch.md", "--origin", "u", "--synced-rev", "1");
@@ -229,6 +275,9 @@ describe("command line", () => {
     writeFileSync(join(r.out, "proposed.md"), expected.replace("two* ledgers", "three* ledgers"));
     expect(r.run("pull", "chapter.md", "--proposal", join(r.out, "w2.json"), "--onto", join(r.out, "proposed.md")).code).toBe(0);
     expect(r.proposal("w2.json")).toMatchObject({ onto: "proposal", edits: [] });
+    expect(r.run("pull", "chapter.md", "--proposal", join(r.out, "w3.json"), "--onto", join(r.out, "proposed.md"),
+      "--since", join(r.out, "w.json")).code).toBe(0);
+    expect(r.proposal("w3.json")).toMatchObject({ onto: "proposal", edits: [] });
     expect(JSON.parse(r.run("status", "chapter.md").out)).toMatchObject({ lands: "proposal" });
   });
 });

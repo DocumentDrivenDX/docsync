@@ -14,7 +14,7 @@ import { applyText, parse, prepare, refuseCrlf, Refused, splitFrontMatter } from
 import { bindWord, create, importDocx, locateWord, pullWord, pushWord, statusWord, type Options } from "./docx/cli.ts";
 import { SheetUsage, sheetMain } from "./sheet/cli.ts";
 import { Conflicted, merge3 } from "./merge.ts";
-import { ontoProposal, proposal, writeProposal } from "./proposal.ts";
+import { landInProposal } from "./proposal.ts";
 import { parseXml, XmlError } from "./xml.ts";
 
 const USAGE = `usage:
@@ -27,7 +27,7 @@ const USAGE = `usage:
   docsync apply FILE --edits EDITS.json [--from-binding | --base-commit REV]
                 [--prefer git|doc] [--guard PROGRAM] [--write]
   docsync apply FILE --edits EDITS.json --from-binding --proposal OUT.json
-                [--onto PROPOSED [--since EARLIER.json]] [--prefer git|doc] [--guard PROGRAM]
+                [--onto PROPOSED] [--since EARLIER.json] [--prefer git|doc] [--guard PROGRAM]
   docsync doc-ops FILE --old OLD.xml --now NOW.xml [--from-binding | --base-commit REV]
                 [--prefer git|doc] [--batch-size N]
   docsync rebind FILE --synced-rev N --old OLD.xml
@@ -40,7 +40,7 @@ for a Word file:
   docsync locate FILE --word DOCX           say where this machine's copy is
   docsync status FILE
   docsync pull FILE [--prefer git|doc] [--guard PROGRAM] [--write] [--accept-loss]
-  docsync pull FILE --proposal OUT.json [--onto PROPOSED [--since EARLIER.json]]
+  docsync pull FILE --proposal OUT.json [--onto PROPOSED] [--since EARLIER.json]
                 [--prefer git|doc] [--guard PROGRAM] [--accept-loss]
   docsync push FILE [--prefer git|doc] [--write] [--accept-loss]
 
@@ -190,7 +190,7 @@ export function main(argv: string[], cwd = process.cwd()): number {
   };
   if (values.proposal !== undefined && values.write) throw new Usage("--proposal writes nothing in the repository; leave out --write");
   if (values.onto !== undefined && values.proposal === undefined) throw new Usage("--onto needs --proposal");
-  if (values.since !== undefined && values.onto === undefined) throw new Usage("--since needs --onto");
+  if (values.since !== undefined && values.proposal === undefined) throw new Usage("--since needs --proposal");
   if (values.proposal !== undefined && command !== "apply" && command !== "pull") throw new Usage("--proposal is for apply and pull");
   if (values.lands !== undefined && command !== "bind") throw new Usage("--lands is for bind");
   const guard = (before: string, after: string) => {
@@ -331,14 +331,10 @@ export function main(argv: string[], cwd = process.cwd()): number {
       if (values.proposal !== undefined) {
         const { root, path } = locate(file);
         const entry = docEntry(root, path);
-        const target = ontoProposal(path, current, result, side("prefer") ?? entry.record, conflicts, values.onto && at(values.onto), values.since && at(values.since));
-        guard(target.onto, target.result);
-        showDiff(target.onto, target.result);
-        const out = proposal(path, target.onto, target.result, { tool: entry.tool, origin: entry.origin, synced_rev: entry.syncedRev },
-          values.onto === undefined ? "working-tree" : "proposal", target.conflicts);
-        writeProposal(root, at(values.proposal), out);
-        console.log(`sha256 before ${out.base_sha256}\nsha256 after  ${out.sha256}`);
-        console.log(`wrote ${out.edits.length} edit(s) to ${values.proposal}; the working tree is unchanged`);
+        landInProposal({
+          root, path, entry, current, result, prefer: side("prefer") ?? entry.record, report: conflicts, out: at(values.proposal),
+          onto: values.onto && at(values.onto), since: values.since && at(values.since), guard, diff: showDiff,
+        });
         return 0;
       }
       guard(current, result);

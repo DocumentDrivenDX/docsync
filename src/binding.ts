@@ -193,5 +193,5 @@ export function status(file: string): Record<string, unknown> {
   const entry = loadBindings(root).find((e) => e.path === path);
   const attribute = marked(root, path);
   if (!entry || !attribute) return { path, bound: false, attribute };
-  return { ...entry, bound: true, attribute, fileChangedSinceBase: bodySha(read(file)) !== entry.baseSha256 };
+  return { ...entry, lands: entry.lands ?? "working-tree", bound: true, attribute, fileChangedSinceBase: bodySha(read(file)) !== entry.baseSha256 };
 }

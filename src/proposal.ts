@@ -1,6 +1,6 @@
-import { existsSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, realpathSync, writeFileSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
-import { read, sha256 } from "./binding.ts";
+import { type Binding, read, sha256 } from "./binding.ts";
 import { opcodes } from "./difflib.ts";
 import { merge3 } from "./merge.ts";
 import { Refused, refuseCrlf } from "./markdown.ts";
@@ -139,12 +139,27 @@ export function editsBetween(before: string, after: string): Edit[] {
 }
 
 export function writeProposal(root: string, out: string, file: ProposalFile): void {
-  const where = join(realpathSync(dirname(resolve(out))), basename(out));
+  const folder = dirname(resolve(out));
+  if (!existsSync(folder)) throw new Refused(`the directory ${folder} does not exist`);
+  let where = join(realpathSync(folder), basename(out));
+  if (lstatExists(where)) {
+    if (lstatSync(where).isSymbolicLink()) throw new Refused(`${out} is a symbolic link; docsync does not write a proposal file through one`);
+    where = realpathSync(where);
+  }
   const inside = relative(realpathSync(root), where);
   if (inside === "" || (!inside.startsWith("..") && !isAbsolute(inside)))
     throw new Refused("write the proposal file outside the repository");
   writeFileSync(where, JSON.stringify(file, null, 2) + "\n");
 }
+
+const lstatExists = (path: string) => {
+  try {
+    lstatSync(path);
+    return true;
+  } catch {
+    return false;
+  }
+};
 
 export function proposal(
   path: string,
@@ -175,23 +190,55 @@ export function sinceText(path: string, file: string): string {
   return text;
 }
 
-export function ontoProposal(
+function ontoProposal(
   path: string,
   current: string,
   result: string,
   record: "git" | "doc",
-  conflicts: string[],
-  ontoFile?: string,
-  sinceFile?: string,
+  ontoFile: string | undefined,
+  sinceFile: string | undefined,
 ): { onto: string; result: string; conflicts: string[] } {
-  if (ontoFile === undefined) return { onto: current, result, conflicts };
-  if (!existsSync(ontoFile)) throw new Refused(`${ontoFile} does not exist`);
-  const onto = read(ontoFile);
-  refuseCrlf(onto);
-  const ancestor = sinceFile === undefined ? current : sinceText(path, sinceFile);
-  const merged = merge3(ancestor, onto, result, record === "git" ? "ours" : "theirs");
+  if (ontoFile === undefined && sinceFile === undefined) return { onto: current, result, conflicts: [] };
+  const since = sinceFile === undefined ? undefined : sinceText(path, sinceFile);
+  let onto: string;
+  if (ontoFile === undefined) onto = since!;
+  else {
+    if (!existsSync(ontoFile)) throw new Refused(`${ontoFile} does not exist`);
+    onto = read(ontoFile);
+    refuseCrlf(onto);
+  }
+  const merged = merge3(since ?? current, onto, result, record === "git" ? "ours" : "theirs");
   return {
     onto, result: merged.text,
-    conflicts: [...conflicts, ...merged.conflicts.map((c) => `conflict resolved for ${record}: proposal '${c.ours}' / doc '${c.theirs}'`)],
+    conflicts: merged.conflicts.map((c) => `conflict resolved for ${record}: proposal '${c.ours}' / doc '${c.theirs}'`),
   };
+}
+
+export interface Round {
+  root: string;
+  path: string;
+  entry: Binding;
+  current: string;
+  result: string;
+  prefer: "git" | "doc";
+  report: string[];
+  out: string;
+  onto?: string;
+  since?: string;
+  guard?: (current: string, next: string) => void;
+  diff: (current: string, next: string) => void;
+}
+
+export function landInProposal(round: Round): ProposalFile {
+  const { root, path, entry } = round;
+  const target = ontoProposal(path, round.current, round.result, round.prefer, round.onto, round.since);
+  for (const line of target.conflicts) console.error(line);
+  round.guard?.(target.onto, target.result);
+  round.diff(target.onto, target.result);
+  const file = proposal(path, target.onto, target.result, { tool: entry.tool, origin: entry.origin, synced_rev: entry.syncedRev },
+    round.onto === undefined && round.since === undefined ? "working-tree" : "proposal", [...round.report, ...target.conflicts]);
+  writeProposal(root, round.out, file);
+  console.log(`sha256 before ${file.base_sha256}\nsha256 after  ${file.sha256}`);
+  console.log(`wrote ${file.edits.length} edit(s) to ${round.out}; nothing in the repository changed`);
+  return file;
 }

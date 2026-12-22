@@ -17,8 +17,8 @@ agent does, as the signed-in person, through the server's MCP tools.
 
 ```sh
 docsync bind FILE ... --lands proposal
-docsync apply FILE --edits EDITS.json --from-binding --proposal OUT.json [--onto PROPOSED [--since EARLIER.json]]
-docsync pull FILE --proposal OUT.json [--onto PROPOSED [--since EARLIER.json]]
+docsync apply FILE --edits EDITS.json --from-binding --proposal OUT.json [--onto PROPOSED] [--since EARLIER.json]
+docsync pull FILE --proposal OUT.json [--onto PROPOSED] [--since EARLIER.json]
 ```
 
 - `--lands proposal` on `bind` records that this binding lands only in
@@ -34,7 +34,13 @@ docsync pull FILE --proposal OUT.json [--onto PROPOSED [--since EARLIER.json]]
 - `--since EARLIER.json` names the proposal file of this binding's previous
   round that was sent to the same proposal. The round is merged onto `PROPOSED`
   from that file's text. Without it, the merge starts from the working tree's
-  file.
+  file. Alone, without `--onto`, it takes that file's text as the proposal's
+  current text, which holds when only docsync has changed the path in the
+  proposal; `expect_sha256` then catches any other change.
+- Each conflict the merge onto the proposal resolves is printed on standard
+  error and kept in `report`, as for the working tree.
+- The proposal file's directory must exist, and the file is not written through
+  a symbolic link.
 
 The doc's side is computed as for `--write`: the round is applied to the working
 tree's file, merging from the binding's base. Onto a proposal, that result and
@@ -131,10 +137,12 @@ an edit that would recreate a later `old`, non-ASCII text with a byte-order mark
 and on 300 random edits to repetitive text; a doc round written as a proposal
 file with the working tree unchanged; `--write` refused on a `lands: proposal`
 binding; a second round onto the proposal with `--since` carrying only the new
-edit; a forged `--since` file refused; a proposal file refused inside the
-repository; bindings with no `lands` writing the working tree as before; and a
-Word pull written as a proposal file with the Markdown file and snapshot
-unchanged.
+edit; `--since` alone; a doc edit losing to the proposal's text, reported on
+standard error and in `report`, for record `git` and for `--prefer doc`; a forged
+`--since` file refused; a proposal file refused inside the repository, through a
+symbolic link and in a missing directory; bindings with no `lands` writing the
+working tree as before; and a Word pull written as a proposal file, with and
+without `--since`, with the Markdown file and snapshot unchanged.
 
 Not tested: a live MCP server. The sending steps follow the Atlas MCP design,
 whose tool schemas are not final until its contract is published, and are not

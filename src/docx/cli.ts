@@ -2,7 +2,7 @@
 import { existsSync, realpathSync, writeFileSync } from "node:fs";
 import { basename, extname, join } from "node:path";
 import { bodySha, committedBodySha, type Landing, loadBindings, locate, mark, marked, read, tryGit, type Binding } from "../binding.ts";
-import { ontoProposal, proposal, writeProposal } from "../proposal.ts";
+import { landInProposal } from "../proposal.ts";
 import { Refused, refuseCrlf, splitFrontMatter } from "../markdown.ts";
 import { createDocx, toMarkdown } from "./create.ts";
 import { digest, readShared, replaceShared } from "./files.ts";
@@ -164,15 +164,12 @@ export function pullWord(file: string, options: Options): number {
   const result = pull(snapshot, body, shared.bytes, shared.sha, side(options.prefer ?? entry.record));
   const next = front + result.body;
   if (options.proposal !== undefined) {
-    const target = ontoProposal(path, current, next, options.prefer ?? entry.record, [], options.onto, options.since);
-    options.guard?.(target.onto, target.result);
-    options.diff(target.onto, target.result);
-    lines([...shared.notes, ...result.report, ...target.conflicts]);
+    lines([...shared.notes, ...result.report]);
     checkLoss(result.lost, options);
-    const out = proposal(path, target.onto, target.result, { tool: entry.tool, origin: entry.origin, synced_rev: entry.syncedRev },
-      options.onto === undefined ? "working-tree" : "proposal", [...shared.notes, ...result.report, ...target.conflicts]);
-    writeProposal(root, options.proposal, out);
-    console.log(`wrote ${out.edits.length} edit(s) to ${options.proposal}; the Markdown file and the snapshot are unchanged`);
+    landInProposal({
+      root, path, entry, current, result: next, prefer: options.prefer ?? entry.record, report: [...shared.notes, ...result.report],
+      out: options.proposal, onto: options.onto, since: options.since, guard: options.guard, diff: options.diff,
+    });
     return 0;
   }
   options.guard?.(current, next);

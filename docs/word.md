@@ -121,10 +121,11 @@ to `--prefer`, or else to the binding's `record`, and is listed.
 |---|---|
 | `import DOCX` | Prints Markdown read from a `.docx`, for a project that has no Markdown file yet; notes about what has no Markdown form go to standard error |
 | `create FILE --word OUT` | Writes a first `.docx` from a Markdown file; never overwrites |
-| `bind FILE --word DOCX [--name NAME] [--record git\|doc]` | Binds a committed file to a `.docx` whose readable text matches it block for block; otherwise lists the differences and refuses |
+| `bind FILE --word DOCX [--name NAME] [--record git\|doc] [--lands working-tree\|proposal]` | Binds a committed file to a `.docx` whose readable text matches it block for block; otherwise lists the differences and refuses |
 | `locate FILE --word DOCX` | Sets this machine's path for an existing binding, after checking the file against the snapshot |
 | `status FILE` | Says which sides changed since the base, and reports lock files, conflict copies, and pending tracked changes |
 | `pull FILE [--prefer git\|doc] [--guard PROGRAM] [--write] [--accept-loss]` | Lands Word changes in the Markdown file |
+| `pull FILE --proposal OUT.json [--onto PROPOSED] [--since EARLIER.json]` | Writes Word's changes as a [proposal file](proposal.md) instead; the Markdown file and the snapshot stay |
 | `push FILE [--prefer git\|doc] [--write] [--accept-loss]` | Puts committed Markdown changes into the Word file |
 
 Unlike the Claude Docs flow, the command can read the shared copy itself, so one
