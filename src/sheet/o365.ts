@@ -116,7 +116,6 @@ function readBatch(data: unknown, ids: string[]): void {
       if (!plain(row.headers) || Object.values(row.headers).some((value) => typeof value !== "string"))
         throw new Refused("an update is not the shape this version reads");
     }
-    // A live Graph reply may carry the other documented workbookRange fields.
     const body = exact(row.body, ["address", "values"], ["formulas", "text", "numberFormat", "rowCount", "columnCount"], "an updated range");
     if (typeof body.address !== "string") throw new Refused("an updated range is not the shape this version reads");
     cellTable(body.values, "an updated range");

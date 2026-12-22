@@ -352,8 +352,6 @@ describe("remote sheets", () => {
           return { status: 200, body: JSON.stringify({ value: [{ id: "ws1", name: "Citations" }] }) };
         if (req.method === "POST") {
           posted = req.body ?? "";
-          // A live $batch PATCH replies with the full workbookRange even when
-          // the request asks for $select; the push must accept it.
           return { status: 200, body: JSON.stringify({ responses: [
             { id: "1", status: 200, headers: { "Content-Type": "application/json" },
               body: {
