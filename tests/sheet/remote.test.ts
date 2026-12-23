@@ -147,7 +147,7 @@ describe("remote sheets", () => {
         expectBody: {
           requests: [{
             id: "1", method: "PATCH",
-            url: "/drives/drive1/items/item1/workbook/worksheets/ws1/range(address='B2')",
+            url: "/drives/drive1/items/item1/workbook/worksheets/ws1/range(address='B2')?$select=address,values",
             headers: { "Content-Type": "application/json" },
             body: { values: [["2"]] },
           }],
@@ -337,6 +337,40 @@ describe("remote sheets", () => {
     expect(writes).toBe(0);
   });
 
+  test("a Graph batch reply with live workbookRange fields is accepted and sent is set", () => {
+    let posted = "";
+    const transport: Transport = {
+      request(req) {
+        if (req.method === "GET" && req.url.startsWith(`${ITEM}?`)) {
+          return { status: 200, body: JSON.stringify({
+            id: "item1", name: "ledger.xlsx",
+            file: { mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" },
+            parentReference: { driveId: "drive1" },
+          }) };
+        }
+        if (req.url.startsWith(`${BASE}/workbook/worksheets?`))
+          return { status: 200, body: JSON.stringify({ value: [{ id: "ws1", name: "Citations" }] }) };
+        if (req.method === "POST") {
+          posted = req.body ?? "";
+          return { status: 200, body: JSON.stringify({ responses: [
+            { id: "1", status: 200, headers: { "Content-Type": "application/json" },
+              body: {
+                address: "B2", values: [["x"]], formulas: [["x"]], text: [["x"]],
+                numberFormat: { numberFormat: [["General"]] }, rowCount: 1, columnCount: 1,
+              } },
+          ] }) };
+        }
+        throw new Error(req.url);
+      },
+    };
+    const session = o365Session("/Documents/ledger.xlsx", transport, "ya29.test-token");
+    session.write(
+      { tab: "Citations", headers: ["citation_id", "chapter"], rows: [] },
+      [{ op: "set", row: 2, column: "chapter", value: "x" }],
+    );
+    expect(posted).toContain("range(address='B2')?$select=address,values");
+  });
+
   test("locations that would carry a secret or leave the drive are refused", () => {
     expect(o365ItemPath("/Documents/ledger.xlsx")).toBe("/me/drive/root:/Documents/ledger.xlsx:");
     expect(o365ItemPath("https://contoso.sharepoint.com/personal/a/ledger")).toMatch(/^\/shares\/u!/);
@@ -422,6 +456,28 @@ describe("remote sheets", () => {
     expect(message).toContain("An earlier batch was sent");
     expect(message).not.toContain("nothing was written");
     expect(posts).toBe(2);
+  });
+
+  test("a batch reply that cannot be read after the POST says a batch was sent", () => {
+    const transport: Transport = {
+      request(req) {
+        if (req.method === "GET" && req.url.startsWith(`${ITEM}?`)) {
+          return { status: 200, body: JSON.stringify({
+            id: "item1", name: "ledger.xlsx",
+            file: { mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" },
+            parentReference: { driveId: "drive1" },
+          }) };
+        }
+        if (req.url.startsWith(`${BASE}/workbook/worksheets?`))
+          return { status: 200, body: JSON.stringify({ value: [{ id: "ws1", name: "Citations" }] }) };
+        if (req.method === "POST") return { status: 200, body: JSON.stringify({ responses: [] }) };
+        throw new Error(req.url);
+      },
+    };
+    const session = o365Session("/Documents/ledger.xlsx", transport, "ya29.test-token");
+    const edits = [{ op: "set" as const, row: 2, column: "chapter", value: "x" }];
+    expect(() => session.write({ tab: "Citations", headers: ["citation_id", "chapter"], rows: [] }, edits))
+      .toThrow(/An earlier batch was sent/);
   });
 
   test("a sheet URL with a backslash is refused before curl runs", () => {

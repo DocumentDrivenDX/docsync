@@ -70,7 +70,7 @@ function updates(grid: Grid, sheetId: string, base: string, edits: Edit[]) {
     requests.push({
       id: String(requests.length + 1),
       method: "PATCH",
-      url: `${base}/workbook/worksheets/${encodeURIComponent(sheetId)}/range(address='${address}')`,
+      url: `${base}/workbook/worksheets/${encodeURIComponent(sheetId)}/range(address='${address}')?$select=address,values`,
       headers: { "Content-Type": "application/json" },
       body: { values: [[value]] },
     });
@@ -116,7 +116,7 @@ function readBatch(data: unknown, ids: string[]): void {
       if (!plain(row.headers) || Object.values(row.headers).some((value) => typeof value !== "string"))
         throw new Refused("an update is not the shape this version reads");
     }
-    const body = exact(row.body, ["address", "values"], [], "an updated range");
+    const body = exact(row.body, ["address", "values"], ["formulas", "text", "numberFormat", "rowCount", "columnCount"], "an updated range");
     if (typeof body.address !== "string") throw new Refused("an updated range is not the shape this version reads");
     cellTable(body.values, "an updated range");
   }
@@ -186,8 +186,8 @@ export function o365Session(locator: string, transport: Transport, token: string
             headers: { ...headers, "Content-Type": "application/json" },
             body: JSON.stringify({ requests: chunk }),
           });
-          readBatch(reply, chunk.map((request) => request.id));
           sent = true;
+          readBatch(reply, chunk.map((request) => request.id));
         } catch (e) {
           if (!sent) throw e;
           throw new Refused(afterEarlierBatch(e));
