@@ -219,7 +219,11 @@ describe("XML", () => {
   });
 
   test("refuses document types, unknown entities and broken input", () => {
-    for (const xml of ['<!DOCTYPE a><a/>', "<a>&nbsp;</a>", "<a>", "<a></b>", "<a/><b/>", "<a>x & y</a>"])
+    for (const xml of ['<!DOCTYPE a><a/>', "<a>&nbsp;</a>", "<a>&constructor;</a>", "<a>&__proto__;</a>", "<a>&toString;</a>", "<a>", "<a></b>", "<a/><b/>", "<a>x & y</a>"])
       expect(() => parseXml(xml)).toThrow(XmlError);
+  });
+
+  test("still decodes a predefined entity", () => {
+    expect(parseXml("<a>&amp;</a>")).toEqual({ tag: "a", attrs: {}, children: ["&"] });
   });
 });
