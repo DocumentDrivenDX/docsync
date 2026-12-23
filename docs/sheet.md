@@ -59,10 +59,12 @@ Exit 0 is done, 1 is refused with nothing written, 2 is usage.
 
 `bind` needs the ledger to be committed. Commit `.docsync.json`,
 `.gitattributes`, and `.docsync/sheet/<name>.json` together when the binding
-should be shared. The `.xlsx` is not committed. A token is not committed.
+should be shared. The `.xlsx`, the remote target, and the token are not
+committed; each clone names them itself.
 
-Binding the same ledger to an `.xlsx` again only tells this clone where the
-file is. It does not move the base. Pass the same worksheet the binding already
+Binding the same ledger again only tells this clone where to look: for an
+`.xlsx`, where the file is; for `--google` or `--o365`, which spreadsheet to
+call. It does not move the base. Pass the same worksheet the binding already
 names.
 
 ## Push
@@ -104,7 +106,6 @@ A row on the sheet that the ledger does not have is listed and not added.
 | `origin` | `sheet:<name>` |
 | `backend` | `xlsx`, `google`, or `o365` |
 | `tab` | the worksheet title |
-| `target` | the spreadsheet id, or the Office 365 location. An `.xlsx` binding has no `target` |
 | `record` | `git`. A row that both sides changed is held back, not settled |
 | `syncedRev` | digest of the snapshot file |
 | `baseSha256` | digest of the sheet-owned cells in the snapshot |
@@ -117,14 +118,22 @@ is a sheet change until pull. A row left on the sheet as `retired` is not a
 sheet change. The snapshot is committed with the binding. It holds no path
 and no token.
 
-Older Claude Doc and Word bindings do not have `backend`, `tab`, or `target`,
-and a binding that is not a sheet is refused if it does.
+Older Claude Doc and Word bindings do not have `backend` or `tab`, and a
+binding that is not a sheet is refused if it does.
 
 The path of a local `.xlsx` differs between machines, so it is stored in this
 clone's git configuration as `docsync.sheet.<name>.path`. A repository cannot
 make docsync read a file the person at this machine did not name. The sync
 service may move the file. docsync reads it where it sits. Run `sheet bind`
 with `--xlsx` again to point a new clone at its copy.
+
+A remote target differs between clones too, so it is stored in this clone's
+git configuration as `docsync.sheet.<name>.target`, never in `.docsync.json`.
+A repository cannot make docsync spend this machine's token on a spreadsheet
+another repository named. Run `sheet bind` with `--google` or `--o365` again
+on each clone. A `.docsync.json` written by an older docsync may still carry a
+`target`; every command refuses it until that bind runs again, which drops the
+stored target from the file.
 
 Before a push replaces a local file, the old one is copied into
 `.git/docsync-backups/`. docsync never removes those copies.
@@ -185,7 +194,7 @@ The location is one of:
 - an `https` sharing link with no query and no fragment
 
 A query is refused, including a sharing link's `?e=` value, because that URL
-can carry a secret and must not be written into `.docsync.json`. A location
+can carry a secret and must not be written into the repository. A location
 that looks like it contains a token is refused.
 
 The workbook is a hosted copy. Anyone it is shared with can read it. This has

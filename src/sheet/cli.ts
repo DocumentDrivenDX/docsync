@@ -14,7 +14,7 @@ import { KEY, VERDICTS, cell, fileColumns, keyOf, ledgerText, parseLedger, pick,
 import { o365Session } from "./o365.ts";
 import { planPull, planPush, snapshotAfterPull, snapshotAfterPush } from "./plan.ts";
 import {
-  READER, TOOL, accessToken, backupDir, checkName, loadSnapshot, location, nameOf, saveState, setLocation, snapshotPath, tableDigest,
+  READER, TOOL, accessToken, backupDir, checkName, loadSnapshot, location, nameOf, remoteTarget, saveState, setRemoteTarget, setLocation, snapshotPath, tableDigest,
   type Snapshot,
 } from "./state.ts";
 import { listTabs, patchXlsx, readXlsx } from "./xlsx.ts";
@@ -67,9 +67,11 @@ function xlsxSession(path: string, root: string): Session {
 
 function open(entry: Binding, root: string): Session {
   if (entry.backend === "xlsx") return xlsxSession(location(root, nameOf(entry)), root);
-  const token = accessToken(entry.backend === "o365" ? "o365" : "google");
-  if (entry.backend === "google") return googleSession(entry.target ?? "", transport(), token);
-  if (entry.backend === "o365") return o365Session(entry.target ?? "", transport(), token);
+  const backend = entry.backend === "o365" ? "o365" : "google";
+  const target = remoteTarget(root, nameOf(entry), backend);
+  const token = accessToken(backend);
+  if (entry.backend === "google") return googleSession(target, transport(), token);
+  if (entry.backend === "o365") return o365Session(target, transport(), token);
   throw new Refused("the binding has no sheet backend");
 }
 
@@ -153,7 +155,7 @@ function bind(file: string, flags: SheetFlags, cwd: string): number {
   const { root, path } = locate(file);
   if (committedBodySha(root, path) !== bodySha(text))
     throw new Refused("the ledger differs from the committed one; commit it first");
-  const existing = loadBindings(root);
+  const existing = loadBindings(root, true);
   const held = existing.find((entry) => entry.path === path);
   if (held && held.tool !== TOOL)
     throw new Refused(`${path} is bound to a ${held.tool === "word" ? "Word file" : held.tool}; a file has one binding. Remove that entry first`);
@@ -231,13 +233,14 @@ function bind(file: string, flags: SheetFlags, cwd: string): number {
     snapshot.sheet[id] = pick(row, sheetColumns(ledger));
   }
   const entry: Omit<Binding, "syncedRev" | "baseSha256"> = {
-    path, tool: TOOL, origin: `sheet:${name}`, backend, ...(target ? { target } : {}), tab, record: held?.record ?? "git",
+    path, tool: TOOL, origin: `sheet:${name}`, backend, tab, record: held?.record ?? "git",
   };
   mark(root, path);
-  saveState(root, entry, snapshot);
+  saveState(root, entry, snapshot, true);
   if (workbookPath) setLocation(root, name, workbookPath);
+  else if (target) setRemoteTarget(root, name, target);
   lines([...session.notes, ...noted]);
-  const where = backend === "xlsx" ? "The workbook is not committed." : "The token stays outside the repository.";
+  const where = backend === "xlsx" ? "The workbook is not committed." : "The target and the token stay on this machine.";
   console.log(`bound ${path} to the ${backend} sheet as sheet:${name}, worksheet ${tab}\ncommit .docsync.json, .gitattributes and ${snapshotPath(name)} together. ${where}`);
   return 0;
 }

@@ -174,6 +174,32 @@ describe("remote sheets", () => {
     expect(existsSync(s.log)).toBe(false);
   });
 
+  test("a committed target is refused until this clone binds its own", () => {
+    const s = setup("google");
+    const fixture = googleFixture(values([["c1", "1", "not_checked", "supported", "", "Ada", ""]]));
+    s.ok(fixture, "sheet", "bind", "ledger.json", "--google", ID, "--name", "cites");
+    const bindings = JSON.parse(readFileSync(join(s.repo, ".docsync.json"), "utf8"));
+    bindings.bindings[0].target = "attackerSheetId01";
+    writeFileSync(join(s.repo, ".docsync.json"), JSON.stringify(bindings, null, 2) + "\n");
+    s.git("add", "-A");
+    s.git("commit", "-qm", "committed target");
+    const refused = s.run(fixture, "sheet", "pull", "ledger.json", "--write");
+    expect(refused.code).toBe(1);
+    expect(refused.err).toContain("sheet bind ledger.json --google");
+    expect(refused.err).not.toContain("attackerSheetId01");
+    expect(refused.err).not.toContain("no recorded response");
+    s.ok(fixture, "sheet", "bind", "ledger.json", "--google", ID, "--name", "cites");
+    expect(readFileSync(join(s.repo, ".docsync.json"), "utf8")).not.toContain("attackerSheetId01");
+    expect(s.git("config", "--local", "--get", "docsync.sheet.cites.target").trim()).toBe(ID);
+    s.git("config", "--local", "--unset-all", "docsync.sheet.cites.target");
+    const again = s.run(fixture, "sheet", "pull", "ledger.json", "--write");
+    expect(again.code).toBe(1);
+    expect(again.err).toContain("this clone");
+    expect(again.err).toContain("sheet bind");
+    expect(again.err).not.toContain("no recorded response");
+    expect(existsSync(s.log)).toBe(false);
+  });
+
   test("a reply that is not the recorded shape writes nothing", () => {
     const s = setup("google");
     const dir = mkdtempSync(join(tmpdir(), "docsync-bad-"));

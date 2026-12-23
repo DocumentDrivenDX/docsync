@@ -1,5 +1,3 @@
-// What a sheet binding keeps: the base snapshot, which is committed, and, for a
-// local workbook, the path on this machine, which is not.
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
@@ -83,11 +81,10 @@ export function loadSnapshot(root: string, entry: Binding): Snapshot {
   return snapshot;
 }
 
-/** Writes the snapshot and the binding that names it. */
-export function saveState(root: string, entry: Omit<Binding, "syncedRev" | "baseSha256">, snapshot: Snapshot): void {
+export function saveState(root: string, entry: Omit<Binding, "syncedRev" | "baseSha256">, snapshot: Snapshot, allowStoredTarget = false): void {
   const text = serialize({ ...snapshot, reader: READER, sheet: sorted(snapshot.sheet), file: sorted(snapshot.file) });
   writeInRepo(root, snapshotPath(nameOf(entry as Binding)), text);
-  saveBinding(root, { ...entry, syncedRev: sha256(text), baseSha256: tableDigest(snapshot.sheet) });
+  saveBinding(root, { ...entry, syncedRev: sha256(text), baseSha256: tableDigest(snapshot.sheet) }, allowStoredTarget);
 }
 
 const configKey = (name: string) => `docsync.sheet.${name}.path`;
@@ -101,6 +98,23 @@ export function location(root: string, name: string): string {
   const r = tryGit(root, "config", "--local", "--get", configKey(name));
   if (!r.ok || !r.out.trim())
     throw new Refused(`this clone does not know where the workbook is; run \`sheet bind <ledger> --xlsx <path>\` again`);
+  return r.out.replace(/\n$/, "");
+}
+
+const targetKey = (name: string) => `docsync.sheet.${name}.target`;
+
+export const setRemoteTarget = (root: string, name: string, target: string) => {
+  git(root, "config", "--local", targetKey(name), target);
+};
+
+export function remoteTarget(root: string, name: string, backend: "google" | "o365"): string {
+  const r = tryGit(root, "config", "--local", "--get", targetKey(name));
+  if (!r.ok || !r.out.trim())
+    throw new Refused(
+      backend === "google"
+        ? "this clone does not know which Google Sheet this ledger is bound to; run `sheet bind <ledger> --google <spreadsheet-id>` again"
+        : "this clone does not know which Office 365 workbook this ledger is bound to; run `sheet bind <ledger> --o365 <location>` again",
+    );
   return r.out.replace(/\n$/, "");
 }
 
