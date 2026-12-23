@@ -63,6 +63,8 @@ function updates(grid: Grid, sheetId: string, base: string, edits: Edit[]) {
   let next = grid.rows.reduce((max, row) => Math.max(max, row.number), 1) + 1;
   const requests: { id: string; method: string; url: string; headers: Record<string, string>; body: { values: string[][] } }[] = [];
   const add = (row: number, column: string, value: string) => {
+    if (value.startsWith("="))
+      throw new Refused("a value that starts with '=' would be read as a formula; remove the leading '='");
     const address = `${columnLetters(columnNumber(grid.headers, column))}${row}`;
     requests.push({
       id: String(requests.length + 1),
