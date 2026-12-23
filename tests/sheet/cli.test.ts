@@ -323,6 +323,14 @@ describe("sheet commands", () => {
     expect(pushed.err).toContain("base snapshot");
     expect(pushed.err).toContain("missing");
   });
+
+  test("the docs status command refuses a sheet-bound ledger and points to sheet status", () => {
+    const s = setup();
+    s.bind();
+    const status = s.run("status", "ledger.json");
+    expect(status.code).toBe(1);
+    expect(status.err).toContain("bound to a spreadsheet; use sheet status");
+  });
 });
 
 function listNote(bytes: Uint8Array): string {
