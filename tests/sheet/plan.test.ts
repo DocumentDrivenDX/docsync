@@ -60,6 +60,21 @@ describe("plan", () => {
     expect(next.sheet.c1).toMatchObject({ reviewer: "Ada" });
   });
 
+  test("a missing key whose sheet status changed since the base holds instead of retiring", () => {
+    const ledgerRows = rows([]);
+    const sheet = grid([{ citation_id: "c1", chapter: "1", status: "stale" }]);
+    const snap = base([{ citation_id: "c1", chapter: "1", status: "current" }]);
+    const plan = planPush(ledgerRows, sheet, snap);
+    const text = plan.lines.join("\n");
+    expect(text).toContain("hold c1");
+    expect(text).toContain("changed on both sides: status (");
+    expect(plan.edits.some((edit) => edit.op === "set" && edit.column === "status")).toBe(false);
+    expect(plan.retired).toEqual([]);
+    const next = snapshotAfterPush(ledgerRows, snap, plan);
+    expect(next.file.c1).toMatchObject({ status: "current" });
+    expect(next.sheet.c1).toBeDefined();
+  });
+
   test("a file-owned cell changed on both sides holds that row and still updates the other", () => {
     const ledgerRows = rows([
       { citation_id: "c1", chapter: "git", status: "current" },
