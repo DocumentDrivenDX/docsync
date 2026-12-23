@@ -252,6 +252,14 @@ describe("remote sheets", () => {
     expect(() => o365ItemPath("https://contoso.sharepoint.com/personal/a b")).toThrow(/space/);
   });
 
+  test("a Graph URL must name a drive item", () => {
+    expect(() => o365ItemPath("https://graph.microsoft.com/v1.0/me/messages")).toThrow(/drive item/);
+    expect(() => o365ItemPath("https://graph.microsoft.com/v1.0/users/bob/drive/items/1/children")).toThrow(/drive item/);
+    expect(o365ItemPath("https://graph.microsoft.com/v1.0/me/drive/items/1")).toBe("/me/drive/items/1");
+    expect(o365ItemPath("https://graph.microsoft.com/v1.0/drives/drive1/items/item1")).toBe("/drives/drive1/items/item1");
+    expect(o365ItemPath("https://graph.microsoft.com/v1.0/me/drive/root:/Documents/ledger.xlsx:")).toBe("/me/drive/root:/Documents/ledger.xlsx:");
+  });
+
   test("a Graph batch that writes some cells names the partial write", () => {
     const transport: Transport = {
       request(req) {

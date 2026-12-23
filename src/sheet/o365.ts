@@ -24,7 +24,11 @@ export function o365ItemPath(locator: string): string {
   if (locator.startsWith("https://graph.microsoft.com/v1.0/")) {
     if (/[?#\s\\]/.test(locator) || locator.includes("..") || /https:\/\/[^/]*@/.test(locator))
       throw new Refused("the Graph item URL must not carry a query, a fragment, a space, a backslash, or a user name");
-    return locator.slice(GRAPH.length).replace(/\/$/, "");
+    const path = locator.slice(GRAPH.length).replace(/\/$/, "");
+    const part = "items/[^/]+|root:/[^/].*:";
+    if (!new RegExp(`^/(?:drives/[^/]+|(?:me|users/[^/]+|sites/[^/]+)/(?:drive|drives/[^/]+))/(?:${part})$`).test(path))
+      throw new Refused("the Graph URL is not a drive item URL");
+    return path;
   }
   if (locator.startsWith("https://")) {
     if (/[?#\s\\]/.test(locator) || /https:\/\/[^/]*@/.test(locator))
