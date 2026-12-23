@@ -42,7 +42,7 @@ function graphFixture(body: { formulas: unknown[][]; values: unknown[][] }, post
   const dir = mkdtempSync(join(tmpdir(), "docsync-fixture-"));
   const file = join(dir, "graph.json");
   const table: Record<string, { status: number; json: unknown; expectBody?: unknown }> = {
-    [`GET ${ITEM}`]: {
+    [`GET ${ITEM}?$select=id,name,file,parentReference`]: {
       status: 200,
       json: {
         id: "item1", name: "ledger.xlsx",
@@ -217,12 +217,48 @@ describe("remote sheets", () => {
     const graph = setup("o365");
     const bad = join(dir, "bad-graph.json");
     writeFileSync(bad, JSON.stringify({
-      [`GET ${ITEM}`]: { status: 200, json: { id: "item1", name: "ledger.xlsx", file: { mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }, extra: true } },
+      [`GET ${ITEM}?$select=id,name,file,parentReference`]: { status: 200, json: { id: "item1", name: "ledger.xlsx", file: { mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }, extra: true } },
     }));
     const again = graph.run(bad, "sheet", "bind", "ledger.json", "--o365", "/Documents/ledger.xlsx");
     expect(again.code).toBe(1);
     expect(again.err).toContain("not the shape");
     expect(existsSync(join(graph.repo, ".docsync.json"))).toBe(false);
+  });
+
+  test("a real Graph driveItem with live fields is read by an Office 365 bind", () => {
+    const s = setup("o365");
+    const row = ["c1", "1", "not_checked", "supported", "", "Ada", ""];
+    const dir = mkdtempSync(join(tmpdir(), "docsync-live-"));
+    const file = join(dir, "live.json");
+    const item = {
+      createdBy: { user: { id: "u1", displayName: "Ada" } },
+      createdDateTime: "2026-12-01T09:00:00Z",
+      eTag: "\"e0f4b7\"",
+      file: { hashes: { sha1: "E4B2F7" }, mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" },
+      id: "item1",
+      name: "ledger.xlsx",
+      parentReference: { driveId: "drive1", driveType: "DocumentLibrary", id: "folder1", siteId: "site1", path: "/drives/drive1/root:/Documents" },
+      size: 20480,
+      webUrl: "https://contoso.sharepoint.com/sites/team/Documents/ledger.xlsx",
+    };
+    const table: Record<string, { status: number; json: unknown }> = {
+      [`GET ${ITEM}`]: { status: 200, json: item },
+      [`GET ${ITEM}?$select=id,name,file,parentReference`]: { status: 200, json: {
+        id: item.id,
+        name: item.name,
+        file: item.file,
+        parentReference: item.parentReference,
+      } },
+      [`GET ${BASE}/workbook/worksheets?$select=id,name`]: { status: 200, json: { value: [{ id: "ws1", name: "Citations" }] } },
+      [`GET ${BASE}/workbook/worksheets/ws1/usedRange?$select=address,formulas,values`]: {
+        status: 200, json: { address: "Citations!A1:G2", formulas: values([row]), values: values([row]) },
+      },
+    };
+    writeFileSync(file, JSON.stringify(table));
+    const bound = s.ok(file, "sheet", "bind", "ledger.json", "--o365", "/Documents/ledger.xlsx");
+    expect(bound).toContain("hosted copy");
+    expect(existsSync(join(s.repo, ".docsync.json"))).toBe(true);
+    expect(existsSync(s.log)).toBe(false);
   });
 
   test("a sharing link with a query is refused before any request", () => {
@@ -240,7 +276,7 @@ describe("remote sheets", () => {
     let posts = 0;
     const transport: Transport = {
       request(req) {
-        if (req.method === "GET" && req.url === ITEM) {
+        if (req.method === "GET" && req.url.startsWith(`${ITEM}?`)) {
           return { status: 200, body: JSON.stringify({
             id: "item1", name: "ledger.xlsx",
             file: { mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" },
@@ -323,7 +359,7 @@ describe("remote sheets", () => {
   test("a Graph batch that writes some cells names the partial write", () => {
     const transport: Transport = {
       request(req) {
-        if (req.method === "GET" && req.url === ITEM) {
+        if (req.method === "GET" && req.url.startsWith(`${ITEM}?`)) {
           return { status: 200, body: JSON.stringify({
             id: "item1", name: "ledger.xlsx",
             file: { mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" },
@@ -354,7 +390,7 @@ describe("remote sheets", () => {
     let posts = 0;
     const transport: Transport = {
       request(req) {
-        if (req.method === "GET" && req.url === ITEM) {
+        if (req.method === "GET" && req.url.startsWith(`${ITEM}?`)) {
           return { status: 200, body: JSON.stringify({
             id: "item1", name: "ledger.xlsx",
             file: { mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" },

@@ -47,13 +47,14 @@ function itemBase(data: unknown): string {
   const item = exact(data, ["id", "name", "file"], ["parentReference"], "the workbook");
   if (typeof item.id !== "string" || !item.id || typeof item.name !== "string")
     throw new Refused("the workbook is not the shape this version reads");
-  const file = exact(item.file, ["mimeType"], [], "the workbook file");
-  if (file.mimeType !== XLSX) throw new Refused("the item is not an xlsx workbook");
+  if (!plain(item.file))
+    throw new Refused("the workbook is not the shape this version reads");
+  if (item.file.mimeType !== XLSX) throw new Refused("the item is not an xlsx workbook");
   let drive = "";
   if (item.parentReference !== undefined) {
-    const parent = exact(item.parentReference, ["driveId"], [], "the workbook");
-    if (typeof parent.driveId !== "string" || !parent.driveId) throw new Refused("the workbook is not the shape this version reads");
-    drive = parent.driveId;
+    if (!plain(item.parentReference) || typeof item.parentReference.driveId !== "string" || !item.parentReference.driveId)
+      throw new Refused("the workbook is not the shape this version reads");
+    drive = item.parentReference.driveId;
   }
   const id = encodeURIComponent(item.id);
   return drive ? `/drives/${encodeURIComponent(drive)}/items/${id}` : `/me/drive/items/${id}`;
@@ -127,7 +128,7 @@ export function o365Session(locator: string, transport: Transport, token: string
   let resolved: Resolved | undefined;
   const load = (): Resolved => {
     if (resolved) return resolved;
-    const item = callJson(transport, { method: "GET", url: GRAPH + itemPath, headers });
+    const item = callJson(transport, { method: "GET", url: `${GRAPH}${itemPath}?$select=id,name,file,parentReference`, headers });
     const base = itemBase(item);
     const listed = callJson(transport, {
       method: "GET", url: `${GRAPH}${base}/workbook/worksheets?$select=id,name`, headers,
