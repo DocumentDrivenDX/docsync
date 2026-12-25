@@ -316,11 +316,33 @@ describe("remote sheets", () => {
     expect(refused.code).toBe(1);
     expect(refused.err).toContain("bind the ledger again");
     const out = s.ok(fixture, "sheet", "bind", "ledger.json", "--google", ID);
-    expect(out).toContain("was made by another reader; the base is rebuilt from the ledger");
+    expect(out).toContain("was made by an older reader; the base is rebuilt from the ledger");
     expect(JSON.parse(readFileSync(snapshot, "utf8")).reader).toBe(1);
     s.git("add", "-A");
     s.git("commit", "-qm", "rebound");
     expect(s.run(fixture, "sheet", "pull", "ledger.json").code).toBe(0);
+  });
+
+  test("a snapshot from a newer reader is refused, and binding again does not rebuild it", () => {
+    const s = setup("google");
+    const fixture = googleFixture(values([["c1", "1", "not_checked", "", "", "reviewer-1", ""]]));
+    s.ok(fixture, "sheet", "bind", "ledger.json", "--google", ID, "--name", "cites");
+    const snapshot = join(s.repo, ".docsync/sheet/cites.json");
+    const newer = JSON.stringify({ ...JSON.parse(readFileSync(snapshot, "utf8")), reader: 99 }, null, 2) + "\n";
+    writeFileSync(snapshot, newer);
+    const bindings = JSON.parse(readFileSync(join(s.repo, ".docsync.json"), "utf8"));
+    bindings.bindings[0].syncedRev = sha256(newer);
+    writeFileSync(join(s.repo, ".docsync.json"), JSON.stringify(bindings, null, 2) + "\n");
+    s.git("add", "-A");
+    s.git("commit", "-qm", "newer reader");
+    const state = () => [".docsync.json", ".docsync/sheet/cites.json"].map((file) => readFileSync(join(s.repo, file)));
+    const before = state();
+    for (const command of [["pull", "ledger.json"], ["bind", "ledger.json", "--google", ID]]) {
+      const refused = s.run(fixture, "sheet", ...command);
+      expect(refused.code).toBe(1);
+      expect(refused.err).toContain("newer than this reader 1; upgrade docsync");
+    }
+    expect(state()).toEqual(before);
   });
 
   test("a reply that is not the recorded shape writes nothing", () => {

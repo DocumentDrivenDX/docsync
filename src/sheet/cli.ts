@@ -246,7 +246,7 @@ function bind(file: string, flags: SheetFlags, cwd: string): number {
   saveState(root, entry, snapshot, true);
   if (workbookPath) setLocation(root, name, workbookPath);
   else if (target) setRemoteTarget(root, name, target);
-  if (rebuilt) noted.push(`${snapshotPath(name)} was made by another reader; the base is rebuilt from the ledger`);
+  if (rebuilt) noted.push(`${snapshotPath(name)} was made by an older reader; the base is rebuilt from the ledger`);
   lines([...session.notes, ...noted]);
   console.log(`bound ${path} to the ${backend} sheet as sheet:${name}, worksheet ${tab}\ncommit .docsync.json, .gitattributes and ${snapshotPath(name)} together. ${where}`);
   return 0;

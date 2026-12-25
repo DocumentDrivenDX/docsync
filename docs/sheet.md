@@ -89,8 +89,9 @@ which spreadsheet to call. It does not move the base, and it lists what it
 notices on the sheet; `sheet status` says what changed since the base. Leave
 `--sheet` and `--name` off, or pass the ones the binding already names. A
 different backend is refused; remove the entry from `.docsync.json` first. If
-the snapshot was made by another reader version, binding again rebuilds the
-base from the ledger and says so.
+the snapshot was made by an older reader version, binding again rebuilds the
+base from the ledger and says so. A snapshot from a newer reader version is
+refused until docsync is upgraded.
 
 ## Push
 
