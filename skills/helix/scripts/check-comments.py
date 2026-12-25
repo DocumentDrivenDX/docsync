@@ -26,9 +26,12 @@ MARKERS = {
     'css': r'/\*',
 }
 HASH_NAMES = re.compile(r'^(?:(?:dockerfile|containerfile)(?:\..+)?|(?:gnu)?makefile|\.?justfile|\.(?:bashrc|zshrc|profile|envrc))$', re.I)
+URL = r'\b[A-Za-z][\w+.-]*://[^\s"\'`]+'
 STRINGS = r'"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'|`(?:\\.|[^`\\])*`'
 CHAR_STRINGS = r'"(?:\\.|[^"\\])*"|\'(?:\\[^\']+|[^\'\\])\'|`[^`]*`'
 CHAR_LANGUAGES = set('c h cc cpp hpp cs java kt kts scala go rs swift'.split())
+REGEX_LITERAL = r'(?:(?<=[(,=:\[!&|?{};])|(?<=return)|^)\s*/(?![/*])(?:\\.|\[(?:\\.|[^\]\\])*\]|[^/\\\[])+/[a-z]*'
+REGEX_LANGUAGES = set('js jsx mjs cjs ts tsx mts cts'.split())
 ALLOW = re.compile(
     r'^$|https?://|^@covers US-\d+-AC\d+(?:[, ]+US-\d+-AC\d+)*$|^(?:ADR|CONTRACT|TD)-[\w-]*\d\.?$'
     r'|^SPDX-License-Identifier|^<reference |^(?:-\*- )?coding[:=] ?[-\w.]+'
@@ -98,7 +101,9 @@ def language(path: str, first: str) -> str | None:
 
 
 def comments(line: str, kind: str, block: tuple[str, bool] | None) -> tuple[list[tuple[str, bool, bool]], tuple[str, bool] | None]:
-    strings = CHAR_STRINGS if kind in CHAR_LANGUAGES else STRINGS
+    strings = f'{URL}|' + (CHAR_STRINGS if kind in CHAR_LANGUAGES else STRINGS)
+    if kind in REGEX_LANGUAGES:
+        strings = f'{REGEX_LITERAL}|{strings}'
     pattern = re.compile(f'({strings})|({MARKERS[kind]})')
     found: list[tuple[str, bool, bool]] = []
     position, start = 0, 0
