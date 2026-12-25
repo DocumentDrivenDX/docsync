@@ -55,11 +55,12 @@ the cells. It does not decide whether a citation is supported.
 
 - **Rows match on `citation_id`**, not on position. The ledger file says which
   columns the file owns and which the sheet owns.
-- **Nothing is written without `--write`.**
+- **`pull` and `push` write nothing without `--write`.** `sheet bind` writes
+  the binding files.
 - **The sheet is a hosted copy** when it is a Google Sheet or an Office 365
   workbook. Anyone it is shared with can read it. This has not been tested
   against a live account. Try a copy first.
-- **No `.xlsx` and no token go into git.** A text snapshot of the last synced
+- **No `.xlsx`, no token, and no remote target go into git.** A text snapshot of the last synced
   cells does.
 
 See the designs for [Claude Docs](docs/design.md), [Word files](docs/word.md),
