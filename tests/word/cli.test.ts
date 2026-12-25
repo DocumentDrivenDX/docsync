@@ -136,18 +136,41 @@ describe("a whole round", () => {
     writeFileSync(snapshot, changed);
     const binding = join(s.repo, ".docsync.json");
     writeFileSync(binding, readFileSync(binding, "utf8").replace(createHash("sha256").update(old).digest("hex"), createHash("sha256").update(changed).digest("hex")));
-    for (const command of ["pull", "push", "status"]) expect(s.run(command, "chapter.md").err).toContain("bind the file again");
+    s.commit();
+    const original = readFileSync(s.docx);
+    s.theirs("quay was repaired", "quay was mended");
+    const files = ["chapter.md", ".docsync/word/harbour.json", ".docsync.json"];
+    const state = () => files.map((file) => readFileSync(join(s.repo, file)));
+    const docx = readFileSync(s.docx);
+    const before = state();
+    for (const command of [["pull"], ["push"], ["status"], ["pull", "--write"], ["push", "--write"]]) {
+      const refused = s.run(...command, "chapter.md");
+      expect(refused.code).toBe(1);
+      expect(refused.err).toContain("bind the file again");
+    }
+    expect(state()).toEqual(before);
+    expect(readFileSync(s.docx).equals(docx)).toBe(true);
+    writeFileSync(s.docx, original);
+    s.ok("bind", "chapter.md", "--word", s.docx, "--name", "harbour");
+    s.commit();
+    expect(s.run("pull", "chapter.md").code).toBe(0);
   });
 
   test("a conflicting edit goes to the side named by prefer on pull", () => {
-    const git = setup();
-    git.bind();
-    git.mine("quay was repaired", "quay was rebuilt");
-    git.theirs("quay was repaired", "quay was mended");
-    const preview = (...extra: string[]) => git.ok("pull", "chapter.md", ...extra);
-    expect(preview()).toContain("conflict resolved for git");
-    expect(preview("--prefer", "doc")).toContain("conflict resolved for doc");
-    expect(preview("--prefer", "git")).toContain("conflict resolved for git");
+    const sides: [string[], string, string, string][] = [
+      [[], "git", "rebuilt", "mended"],
+      [["--prefer", "doc"], "doc", "mended", "rebuilt"],
+      [["--prefer", "git"], "git", "rebuilt", "mended"],
+    ];
+    for (const [extra, side, kept, lost] of sides) {
+      const s = setup();
+      s.bind();
+      s.mine("quay was repaired", "quay was rebuilt");
+      s.theirs("quay was repaired", "quay was mended");
+      expect(s.ok("pull", "chapter.md", "--write", ...extra)).toContain(`conflict resolved for ${side}`);
+      expect(s.md()).toContain(`quay was ${kept}`);
+      expect(s.md()).not.toContain(`quay was ${lost}`);
+    }
   });
 
   test("a conflicting edit goes to the side recorded when the file was bound", () => {
@@ -157,8 +180,9 @@ describe("a whole round", () => {
     s.commit();
     s.mine("quay was repaired", "quay was rebuilt");
     s.theirs("quay was repaired", "quay was mended");
-    s.ok("pull", "chapter.md", "--write");
+    expect(s.ok("pull", "chapter.md", "--write")).toContain("conflict resolved for doc");
     expect(s.md()).toContain("quay was mended");
+    expect(s.md()).not.toContain("quay was rebuilt");
   });
 
   test("status reports a pending tracked change in its notes", () => {
