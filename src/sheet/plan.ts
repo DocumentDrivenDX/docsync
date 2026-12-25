@@ -1,5 +1,3 @@
-// What a pull or a push would change. A file-owned cell edited on both sides
-// holds its whole row back. Other rows still move. Nothing here writes.
 import { indexRows, type Edit, type Grid } from "./grid.ts";
 import {
   KEY, VERDICTS, cell, fileColumns, keyOf, pick, sheetColumns, show, type Ledger,
@@ -9,16 +7,13 @@ import { type Snapshot } from "./state.ts";
 export interface PushPlan {
   edits: Edit[];
   lines: string[];
-  /** Rows whose file-owned base should move to the ledger. Appended rows also reset sheet-owned cells. */
   advanced: { id: string; resetSheet: boolean }[];
-  /** Keys that left the ledger and were marked retired, or were already retired. */
   retired: string[];
 }
 
 export interface PullPlan {
   rows: Record<string, string>[];
   lines: string[];
-  /** Keys whose sheet-owned cells were taken from the sheet. */
   accepted: string[];
 }
 
@@ -66,7 +61,6 @@ export function planPush(ledger: Ledger, grid: Grid, base: Snapshot): PushPlan {
       edits.push({ op: "set", row: sheetRow.number, column: column.id, value: cell(row, column.id) });
       lines.push(`${id} ${column.id}: ${show(sheetRow.cells[column.id] ?? "")} -> ${show(cell(row, column.id))}`);
     }
-    // Both sides may already agree on a new value. The base still has to catch up, or status stays dirty.
     const fileMoved = !!was && owned.some((column) => cell(row, column.id) !== (was[column.id] ?? ""));
     if (writing.length || !was || fileMoved) advanced.push({ id, resetSheet: false });
   }
@@ -163,7 +157,6 @@ export function snapshotAfterPush(ledger: Ledger, base: Snapshot, plan: PushPlan
     const row = ledger.rows.find((candidate) => keyOf(ledger, candidate) === item.id);
     if (!row) continue;
     next.file[item.id] = pick(row, fileColumns(ledger));
-    // A row with no base takes the ledger's sheet-owned cells. Copying the sheet's would hide an unpulled edit.
     if (item.resetSheet || !next.sheet[item.id]) next.sheet[item.id] = pick(row, sheetColumns(ledger));
   }
   return next;

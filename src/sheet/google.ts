@@ -1,5 +1,3 @@
-// Google Sheets. The reads and the update use only the fields the fixtures
-// record. A reply with any other field is refused, and nothing is written.
 import { Refused } from "../markdown.ts";
 import { checkTab, columnLetters, columnNumber, gridFromTable, rangeStart, type Edit, type Grid, type Session } from "./grid.ts";
 import { afterEarlierBatch, callJson, cellTable, exact, type Transport } from "./http.ts";

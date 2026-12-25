@@ -1,5 +1,3 @@
-// Office 365 through Microsoft Graph. The same rule as Google: a reply that is
-// not the recorded shape is refused, and the ledger is not written.
 import { Refused } from "../markdown.ts";
 import { checkTab, columnLetters, columnNumber, gridFromTable, rangeStart, type Edit, type Grid, type Session } from "./grid.ts";
 import { afterEarlierBatch, callJson, cellTable, exact, type Transport } from "./http.ts";
@@ -10,7 +8,6 @@ const XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 const plain = (value: unknown): value is Record<string, unknown> =>
   !!value && typeof value === "object" && !Array.isArray(value);
 
-/** A drive path, a Graph item URL, or a sharing link. A query or a token is refused. */
 export function o365ItemPath(locator: string): string {
   if (/access_token|refresh_token|client_secret/i.test(locator) || /[\u0000-\u001f]/.test(locator))
     throw new Refused("the Office 365 location looks like it carries a token");
