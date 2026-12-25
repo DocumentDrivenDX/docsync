@@ -58,6 +58,12 @@ function setup(items: RowInput[] = [
 
 const packed = (bytes: Uint8Array, name: string) => readZip(bytes).find((entry) => entry.name === name)?.packed;
 
+function nothingWritten(s: ReturnType<typeof setup>) {
+  for (const path of [".docsync/sheet", ".docsync.json", ".gitattributes"]) expect(existsSync(join(s.repo, path))).toBe(false);
+  const config = Bun.spawnSync(["git", "-C", s.repo, "config", "--local", "--get-regexp", "docsync"]);
+  expect(config.stdout.toString()).toBe("");
+}
+
 describe("sheet commands", () => {
   test("bind, pull a verdict, and push a chapter without touching the rest of the workbook", () => {
     const s = setup();
@@ -328,7 +334,7 @@ describe("sheet commands", () => {
     const refused = s.run("sheet", "bind", "ledger.json", "--xlsx", s.xlsx, "--name", "cites");
     expect(refused.code).toBe(1);
     expect(refused.err).toContain("commit it first");
-    expect(existsSync(join(s.repo, ".docsync/sheet"))).toBe(false);
+    nothingWritten(s);
   });
 
   test("bind refuses a sheet-owned cell that holds a formula", () => {
@@ -339,7 +345,7 @@ describe("sheet commands", () => {
     const refused = s.run("sheet", "bind", "ledger.json", "--xlsx", s.xlsx, "--name", "cites");
     expect(refused.code).toBe(1);
     expect(refused.err).toContain("c1 reviewer holds a formula");
-    expect(existsSync(join(s.repo, ".docsync/sheet"))).toBe(false);
+    nothingWritten(s);
   });
 
   test("bind refuses a verdict that is not blank, supported, partly_supported or unsupported", () => {
@@ -348,7 +354,7 @@ describe("sheet commands", () => {
     const refused = s.run("sheet", "bind", "ledger.json", "--xlsx", s.xlsx, "--name", "cites");
     expect(refused.code).toBe(1);
     expect(refused.err).toContain("is not blank, supported, partly_supported, or unsupported");
-    expect(existsSync(join(s.repo, ".docsync/sheet"))).toBe(false);
+    nothingWritten(s);
   });
 
   test("push refuses when the snapshot differs from the committed one", () => {
@@ -361,11 +367,13 @@ describe("sheet commands", () => {
     s.ok("sheet", "pull", "ledger.json", "--write");
     s.git("add", "ledger.json");
     s.git("commit", "-qm", "ledger only");
-    const before = readFileSync(s.xlsx);
+    const files = [s.xlsx, ...["ledger.json", ".docsync/sheet/cites.json", ".docsync.json"].map((name) => join(s.repo, name))];
+    const before = files.map((file) => readFileSync(file));
     const refused = s.run("sheet", "push", "ledger.json", "--write");
     expect(refused.code).toBe(1);
     expect(refused.err).toContain("commit it with the ledger before pushing");
-    expect(readFileSync(s.xlsx).equals(before)).toBe(true);
+    expect(files.map((file) => readFileSync(file))).toEqual(before);
+    expect(existsSync(join(s.repo, ".git/docsync-backups"))).toBe(false);
   });
 
   test("push --write leaves a copy of the old workbook under .git/docsync-backups", () => {
@@ -382,6 +390,15 @@ describe("sheet commands", () => {
     expect(copies[0]).toContain("Citations ledger.xlsx");
     expect(readFileSync(join(dir, copies[0]!)).equals(original)).toBe(true);
     expect(readFileSync(s.xlsx).equals(original)).toBe(false);
+    const first = readFileSync(s.xlsx);
+    s.put([{ citation_id: "c1", chapter: "3", status: "not_checked", reviewer: "reviewer-1", label: "keep" }, { citation_id: "c2", chapter: "1", status: "not_checked" }]);
+    s.commit();
+    s.ok("sheet", "push", "ledger.json", "--write");
+    const after = readdirSync(dir).sort();
+    expect(after).toHaveLength(2);
+    expect(after).toContain(copies[0]!);
+    const second = after.find((name) => name !== copies[0])!;
+    expect(readFileSync(join(dir, second)).equals(first)).toBe(true);
   });
 
   test("an xlsx binding that stores a path in .docsync.json is refused", () => {
@@ -391,9 +408,11 @@ describe("sheet commands", () => {
     const stored = JSON.parse(readFileSync(file, "utf8")) as { bindings: Record<string, unknown>[] };
     stored.bindings[0]!.target = s.xlsx;
     writeFileSync(file, JSON.stringify(stored));
-    const refused = s.run("sheet", "status", "ledger.json");
-    expect(refused.code).toBe(1);
-    expect(refused.err).toContain("an xlsx binding must not store a path");
+    for (const command of ["status", "pull", "push"]) {
+      const refused = s.run("sheet", command, "ledger.json");
+      expect(refused.code).toBe(1);
+      expect(refused.err).toContain("an xlsx binding must not store a path");
+    }
   });
 
   test("the docs status command refuses a sheet-bound ledger and points to sheet status", () => {
