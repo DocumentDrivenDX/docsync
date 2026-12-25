@@ -62,10 +62,14 @@ Exit 0 is done, 1 is refused with nothing written, 2 is usage.
 should be shared. The `.xlsx`, the remote target, and the token are not
 committed; each clone names them itself.
 
-Binding the same ledger again only tells this clone where to look: for an
-`.xlsx`, where the file is; for `--google` or `--o365`, which spreadsheet to
-call. It does not move the base. Pass the same worksheet the binding already
-names.
+Binding the same ledger again with the same backend only tells this clone
+where to look: for an `.xlsx`, where the file is; for `--google` or `--o365`,
+which spreadsheet to call. It does not move the base, and it lists what it
+notices on the sheet; `sheet status` says what changed since the base. Leave
+`--sheet` and `--name` off, or pass the ones the binding already names. A
+different backend is refused; remove the entry from `.docsync.json` first. If
+the snapshot was made by another reader version, binding again rebuilds the
+base from the ledger and says so.
 
 ## Push
 

@@ -14,7 +14,7 @@ import { KEY, VERDICTS, cell, fileColumns, keyOf, ledgerText, parseLedger, pick,
 import { o365Session } from "./o365.ts";
 import { planPull, planPush, snapshotAfterPull, snapshotAfterPush } from "./plan.ts";
 import {
-  READER, TOOL, accessToken, backupDir, checkName, loadSnapshot, location, nameOf, remoteTarget, saveState, setRemoteTarget, setLocation, snapshotPath, tableDigest,
+  READER, TOOL, accessToken, backupDir, checkName, loadSnapshot, location, nameOf, remoteTarget, saveState, setRemoteTarget, setLocation, snapshotPath, staleReader, tableDigest,
   type Snapshot,
 } from "./state.ts";
 import { listTabs, patchXlsx, readXlsx } from "./xlsx.ts";
@@ -165,13 +165,15 @@ function bind(file: string, flags: SheetFlags, cwd: string): number {
     throw new Refused(`the name ${name} is used by another file; pass --name`);
   if (flags.tab) checkTab(flags.tab);
 
-  const rebind = held?.tool === TOOL && held.backend === backend ? held : undefined;
-  if (rebind) {
-    if (flags.name && flags.name !== nameOf(rebind))
-      throw new Refused(`this ledger is already bound as ${nameOf(rebind)}; leave --name off to set this machine's ${backend === "xlsx" ? "path" : "target"}`);
-    if (flags.tab && flags.tab !== rebind.tab) throw new Refused(`this ledger is bound to worksheet ${rebind.tab}`);
-    loadSnapshot(root, rebind);
-  }
+  const bound = held?.tool === TOOL ? held : undefined;
+  if (bound && bound.backend !== backend)
+    throw new Refused(`this ledger is bound to a ${bound.backend} sheet as ${nameOf(bound)}; remove its entry from .docsync.json to bind it to another kind of sheet`);
+  if (bound && flags.name && flags.name !== nameOf(bound))
+    throw new Refused(`this ledger is already bound as ${nameOf(bound)}; leave --name off to set this machine's ${backend === "xlsx" ? "path" : "target"}`);
+  if (bound && flags.tab && flags.tab !== bound.tab) throw new Refused(`this ledger is bound to worksheet ${bound.tab}`);
+  const rebuilt = bound !== undefined && staleReader(root, bound);
+  const rebind = bound && !rebuilt ? bound : undefined;
+  if (rebind) loadSnapshot(root, rebind);
 
   let target: string | undefined;
   let workbookPath: string | undefined;
@@ -192,13 +194,14 @@ function bind(file: string, flags: SheetFlags, cwd: string): number {
     const boundTab = rebind.tab!;
     if (!tabs.includes(boundTab))
       throw new Refused(`the workbook has no worksheet ${boundTab}; it has ${tabs.join(", ") || "none"}`);
-    indexRows(ledger, session.read(boundTab), []);
+    const noted: string[] = [];
+    indexRows(ledger, session.read(boundTab), noted);
     mark(root, path);
     if (rebind.target !== undefined) saveBinding(root, { ...rebind, target: undefined }, true);
     if (workbookPath) setLocation(root, nameOf(rebind), workbookPath);
     else setRemoteTarget(root, nameOf(rebind), target!);
-    lines(session.notes);
-    console.log(`this clone will use ${workbookPath ?? target} for ${path} (sheet:${nameOf(rebind)}, worksheet ${boundTab})\n${where}`);
+    lines([...session.notes, ...noted]);
+    console.log(`this clone will use ${workbookPath ?? target} for ${path} (sheet:${nameOf(rebind)}, worksheet ${boundTab})\nThe base is unchanged; sheet status says what changed since it. ${where}`);
     return 0;
   }
   const tab = flags.tab ?? (held?.tool === TOOL ? held.tab : undefined) ?? tabs[0];
@@ -243,6 +246,7 @@ function bind(file: string, flags: SheetFlags, cwd: string): number {
   saveState(root, entry, snapshot, true);
   if (workbookPath) setLocation(root, name, workbookPath);
   else if (target) setRemoteTarget(root, name, target);
+  if (rebuilt) noted.push(`${snapshotPath(name)} was made by another reader; the base is rebuilt from the ledger`);
   lines([...session.notes, ...noted]);
   console.log(`bound ${path} to the ${backend} sheet as sheet:${name}, worksheet ${tab}\ncommit .docsync.json, .gitattributes and ${snapshotPath(name)} together. ${where}`);
   return 0;

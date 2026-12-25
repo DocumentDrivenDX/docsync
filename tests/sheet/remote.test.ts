@@ -1,9 +1,10 @@
 // Google Sheets and Microsoft Graph. The fixtures are the only responses these
 // tests see, and a curl on the path must not be run.
 import { describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, existsSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { sha256 } from "../../src/binding.ts";
 import { Refused } from "../../src/markdown.ts";
 import { o365ItemPath, o365Session } from "../../src/sheet/o365.ts";
 import { liveTransport, quoteCurl, type Transport } from "../../src/sheet/http.ts";
@@ -22,18 +23,18 @@ function values(rows: string[][]): string[][] {
   return [HEADER, ...rows];
 }
 
-function googleFixture(body: string[][], post?: { json: unknown; expectBody: unknown }): string {
+function googleFixture(body: string[][], post?: { json: unknown; expectBody: unknown }, id = ID): string {
   const dir = mkdtempSync(join(tmpdir(), "docsync-fixture-"));
   const file = join(dir, "google.json");
   const table: Record<string, { status: number; json: unknown; expectBody?: unknown }> = {
-    [`GET ${GOOGLE}/${ID}?fields=sheets.properties.title`]: {
+    [`GET ${GOOGLE}/${id}?fields=sheets.properties.title`]: {
       status: 200, json: { sheets: [{ properties: { title: "Citations" } }] },
     },
-    [`GET ${GOOGLE}/${ID}/values/${encodeURIComponent("'Citations'")}?majorDimension=ROWS&valueRenderOption=FORMULA`]: {
+    [`GET ${GOOGLE}/${id}/values/${encodeURIComponent("'Citations'")}?majorDimension=ROWS&valueRenderOption=FORMULA`]: {
       status: 200, json: { range: "Citations!A1:G2", majorDimension: "ROWS", values: body },
     },
   };
-  if (post) table[`POST ${GOOGLE}/${ID}/values:batchUpdate`] = { status: 200, json: post.json, expectBody: post.expectBody };
+  if (post) table[`POST ${GOOGLE}/${id}/values:batchUpdate`] = { status: 200, json: post.json, expectBody: post.expectBody };
   writeFileSync(file, JSON.stringify(table));
   return file;
 }
@@ -242,11 +243,84 @@ describe("remote sheets", () => {
     const tab = s.run(fixture, "sheet", "bind", "ledger.json", "--o365", "/Documents/ledger.xlsx", "--sheet", "Other");
     expect(tab.code).toBe(1);
     expect(tab.err).toContain("this ledger is bound to worksheet Citations");
+    const renamed = s.run(fixture, "sheet", "bind", "ledger.json", "--o365", "/Documents/ledger.xlsx", "--name", "other");
+    expect(renamed.code).toBe(1);
+    expect(renamed.err).toContain("this ledger is already bound as cites");
     expect(s.ok(fixture, "sheet", "bind", "ledger.json", "--o365", "/Documents/ledger.xlsx")).toContain("this clone will use /Documents/ledger.xlsx for ledger.json (sheet:cites, worksheet Citations)");
     expect(state()).toEqual(before);
     expect(s.git("config", "--local", "--get", "docsync.sheet.cites.target").trim()).toBe("/Documents/ledger.xlsx");
     expect(s.git("status", "--porcelain")).toBe("");
     expect(existsSync(s.log)).toBe(false);
+  });
+
+  test("binding again to another spreadsheet keeps the base and lists what it sees", () => {
+    const s = setup("google");
+    s.ok(googleFixture(values([["c1", "1", "not_checked", "", "", "Ada", ""]])), "sheet", "bind", "ledger.json", "--google", ID, "--name", "cites");
+    s.git("add", "-A");
+    s.git("commit", "-qm", "bind");
+    const state = () => [".docsync.json", ".docsync/sheet/cites.json"].map((file) => readFileSync(join(s.repo, file)));
+    const before = state();
+    const other = "sheetTest2";
+    const fixture = googleFixture(values([["c1", "1", "not_checked", "supported", "", "Ada", ""], ["", "1", "not_checked", "", "", "", ""]]), undefined, other);
+    const out = s.ok(fixture, "sheet", "bind", "ledger.json", "--google", other);
+    expect(out).toContain(`this clone will use ${other} for ledger.json`);
+    expect(out).toContain("The base is unchanged; sheet status says what changed since it.");
+    expect(out).toContain("row 3 has no citation_id; it was left");
+    expect(state()).toEqual(before);
+    expect(s.git("config", "--local", "--get", "docsync.sheet.cites.target").trim()).toBe(other);
+  });
+
+  test("binding again with another backend is refused and writes nothing", () => {
+    const s = setup("google");
+    s.ok(googleFixture(values([["c1", "1", "not_checked", "", "", "Ada", ""]])), "sheet", "bind", "ledger.json", "--google", ID, "--name", "cites");
+    s.git("add", "-A");
+    s.git("commit", "-qm", "bind");
+    const state = () => [".docsync.json", ".docsync/sheet/cites.json"].map((file) => readFileSync(join(s.repo, file)));
+    const before = state();
+    const row = ["c1", "1", "not_checked", "", "", "Ada", ""];
+    const moved = s.run(graphFixture({ formulas: values([row]), values: values([row]) }), "sheet", "bind", "ledger.json", "--o365", "/Documents/ledger.xlsx");
+    expect(moved.code).toBe(1);
+    expect(moved.err).toContain("this ledger is bound to a google sheet as cites");
+    expect(state()).toEqual(before);
+    expect(s.git("config", "--local", "--get", "docsync.sheet.cites.target").trim()).toBe(ID);
+  });
+
+  test("binding a remote sheet again without its snapshot is refused and writes nothing", () => {
+    const s = setup("google");
+    const fixture = googleFixture(values([["c1", "1", "not_checked", "", "", "Ada", ""]]));
+    s.ok(fixture, "sheet", "bind", "ledger.json", "--google", ID, "--name", "cites");
+    s.git("add", "-A");
+    s.git("commit", "-qm", "bind");
+    rmSync(join(s.repo, ".docsync/sheet/cites.json"));
+    const binding = readFileSync(join(s.repo, ".docsync.json"));
+    const again = s.run(fixture, "sheet", "bind", "ledger.json", "--google", ID);
+    expect(again.code).toBe(1);
+    expect(again.err).toContain("is missing; restore it from git");
+    expect(existsSync(join(s.repo, ".docsync/sheet/cites.json"))).toBe(false);
+    expect(readFileSync(join(s.repo, ".docsync.json"))).toEqual(binding);
+  });
+
+  test("a snapshot from another reader is refused until binding again rebuilds the base", () => {
+    const s = setup("google");
+    const fixture = googleFixture(values([["c1", "1", "not_checked", "", "", "Ada", ""]]));
+    s.ok(fixture, "sheet", "bind", "ledger.json", "--google", ID, "--name", "cites");
+    const snapshot = join(s.repo, ".docsync/sheet/cites.json");
+    const old = JSON.stringify({ ...JSON.parse(readFileSync(snapshot, "utf8")), reader: 0 }, null, 2) + "\n";
+    writeFileSync(snapshot, old);
+    const bindings = JSON.parse(readFileSync(join(s.repo, ".docsync.json"), "utf8"));
+    bindings.bindings[0].syncedRev = sha256(old);
+    writeFileSync(join(s.repo, ".docsync.json"), JSON.stringify(bindings, null, 2) + "\n");
+    s.git("add", "-A");
+    s.git("commit", "-qm", "old reader");
+    const refused = s.run(fixture, "sheet", "pull", "ledger.json");
+    expect(refused.code).toBe(1);
+    expect(refused.err).toContain("bind the ledger again");
+    const out = s.ok(fixture, "sheet", "bind", "ledger.json", "--google", ID);
+    expect(out).toContain("was made by another reader; the base is rebuilt from the ledger");
+    expect(JSON.parse(readFileSync(snapshot, "utf8")).reader).toBe(1);
+    s.git("add", "-A");
+    s.git("commit", "-qm", "rebound");
+    expect(s.run(fixture, "sheet", "pull", "ledger.json").code).toBe(0);
   });
 
   test("a reply that is not the recorded shape writes nothing", () => {
