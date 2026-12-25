@@ -136,7 +136,7 @@ describe("parsing and patching", () => {
       : readdirSync(join(root, entry), { recursive: true }).map(String)
           .filter((p) => p.endsWith(".md")).map((p) => join(root, entry, p)));
 
-  test("test_corpus_no_op_replace_is_byte_identical", () => {
+  test("test_corpus_no_op_replace_is_byte_identical (docsync)", () => {
     expect(corpus.length).toBeGreaterThan(5);
     for (const path of corpus) {
       const text = readFileSync(path, "utf8");
@@ -169,7 +169,6 @@ describe("parsing and patching", () => {
     expect(edited).toBeGreaterThan(3);
   });
 });
-
 
 const CLI = join(import.meta.dir, "..", "src", "cli.ts");
 
@@ -297,7 +296,7 @@ describe("command line", () => {
     return { r, apply };
   };
 
-  test("test_generated_table_edit_is_refused_and_prose_edit_is_not", () => {
+  test("test_generated_table_edit_is_refused_and_prose_edit_is_not (docsync)", () => {
     const { r, apply } = guarded();
     r.edits({ op: "replace", block: 15, cell: 1, text: "Fine" });
     const refused = apply();
@@ -382,7 +381,7 @@ describe("binding", () => {
     expect(r.status().fileChangedSinceBase).toBe(false);
   });
 
-  test("test_the_record_follows_authoring_home", () => {
+  test("test_the_record_follows_authoring_home (docsync)", () => {
     expect(bound("", "doc").status().record).toBe("doc");
   });
 
@@ -460,7 +459,7 @@ describe("binding", () => {
     expect(JSON.parse(r.run("status", "sub/my file.md").out).bound).toBe(false);
   });
 
-  test("test_bind_needs_a_committed_body_and_bindings_file_errors_are_clean", () => {
+  test("test_bind_needs_a_committed_body_and_bindings_file_errors_are_clean (docsync)", () => {
     const r = repository();
     r.put("d.md", "# T\n\nwords here\n");
     const bind = () => r.run("bind", "d.md", "--origin", "u", "--synced-rev", "1");
@@ -496,7 +495,7 @@ describe("doc reads to edits, on HELIX's recorded reads", () => {
   const ops = () => editsFromRead(OLD, DELTA, PP).ops;
   const read = (body: string) => () => editsFromRead(OLD, `<doc rev='3' sinceRev='1'>${body}</doc>`, PP);
 
-  test("test_translates_a_recorded_read_into_ops", () => {
+  test("test_translates_a_recorded_read_into_ops (docsync)", () => {
     const all = ops();
     expect(all).toContainEqual({ op: "replace", block: 11, cell: 1, text: "Familiarity favours Node.js for that team; the thesis assumes the repository's existing runtime is Python" });
     expect(all).toContainEqual({ op: "delete", block: 12 });
@@ -658,7 +657,7 @@ describe("regressions from draftsync's reviews", () => {
     expect(patchWords("foo\\\nbar baz", "foo bar bazz")).toBe("foo\\\nbar bazz");
   });
 
-  test("test_literal_markdown_in_the_doc_is_escaped_and_code_is_not", () => {
+  test("test_literal_markdown_in_the_doc_is_escaped_and_code_is_not (docsync)", () => {
     const paragraph = parseXml("<paragraph><text>A *lit* _x_ &lt;b&gt; pg_cron </text><text><code>a_b</code></text></paragraph>");
     expect(runsToMarkdown(paragraph)).toBe("A \\*lit\\* \\_x\\_ \\<b> pg_cron `a_b`");
   });
@@ -818,7 +817,6 @@ describe("three-way merge", () => {
     }
   });
 });
-
 
 const draft = (paragraphs: string[]) =>
   "<doc node='n' rev='1'>" +

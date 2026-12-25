@@ -3,6 +3,14 @@ import { plainAndSpans } from "../src/markers.ts";
 import { blockSource, parse, splitCells, splitFrontMatter, words, type Block } from "../src/markdown.ts";
 
 type Node = { id: string; pid?: string; tag: string; heading?: boolean; text?: string; cells?: string[]; kids: Node[] };
+
+function matchesIgnoringCase(text: string, needle: string): number[] {
+  const [lower, sought] = [text.toLowerCase(), needle.toLowerCase()];
+  const at: number[] = [];
+  for (let i = lower.indexOf(sought); i >= 0; i = lower.indexOf(sought, i + 1)) at.push(i);
+  return at;
+}
+
 export type Unit = [kind: string, text: string];
 
 const alnum = (t: string) => (t.match(/[\p{L}\p{N}]/gu) ?? []).join("");
@@ -95,8 +103,8 @@ export class Model {
         let seen = 0;
         let done = false;
         for (const t of texts) {
-          const lower = t.text.toLowerCase();
-          for (let at = lower.indexOf(needle.toLowerCase()); at >= 0 && !done; at = lower.indexOf(needle.toLowerCase(), at + 1)) {
+          for (const at of matchesIgnoringCase(t.text, needle)) {
+            if (done) break;
             if (++seen === nth) {
               const content = ((op.with as Record<string, unknown>).from as { content: string }).content;
               t.set(t.text.slice(0, at) + content + t.text.slice(at + needle.length));

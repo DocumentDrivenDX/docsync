@@ -3,7 +3,6 @@ import { docOpBatches, docOps } from "../src/claude-docs.ts";
 import { blockSource, parse, splitCells, words } from "../src/markdown.ts";
 import { Model, fileUnits } from "./apply-doc-ops.ts";
 
-
 let clock = 0;
 const id = () => `t0.${++clock}`;
 const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;");
@@ -49,7 +48,6 @@ function docOf(md: string, rev = 7): string {
   }
   return out + "</doc>";
 }
-
 
 const row = (...c: string[]) => `| ${c.join(" | ")} |`;
 const OLD = [
@@ -123,7 +121,8 @@ describe("a restructured file written into its doc", () => {
     expect(sent).toContain("`pilot.sh`");
     expect(sent).toContain("[12]");
     expect(sent).toContain("### Mitigations");
-    expect(inserts.length).toBeLessThan(NEW.split("\n").length / 4);
+    const roughBlockCount = NEW.split("\n").length / 4;
+    expect(inserts.length).toBeLessThan(roughBlockCount);
   });
 
   test("unchanged blocks that moved are moved by id, which keeps their comments", () => {
