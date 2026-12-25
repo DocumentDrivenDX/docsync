@@ -184,8 +184,9 @@ by hand to force a match.
 Rows match on `citation_id`, never on position. The ledger file names the
 columns and which side owns each one. A blank verdict means not checked. Any
 other verdict than `supported`, `partly_supported`, or `unsupported` holds that
-row back. Say so. Other rows still move. Office 365 refuses to write a value
-that starts with `=`.
+row back. Say so. Other rows still move. On Office 365, a value that starts
+with `=` refuses the whole `push --write`: nothing is written, and the preview
+does not show it.
 
 Before the first push into a shared workbook, tell the user that the sheet is a
 hosted copy anyone it is shared with can read, and that this has not been
@@ -203,7 +204,8 @@ drive path. Do not search their folders or their drive for it.
 - **This machine's copy of an `.xlsx`:** the path is not in git. On a new
   clone, run `sheet bind` with `--xlsx` again. That only sets the path. A
   Google or Office 365 target is not in git either, so a new clone runs
-  `sheet bind` with `--google` or `--o365` again; a committed target is refused.
+  `sheet bind` with `--google` or `--o365` again. `status`, `pull` and `push`
+  refuse a committed target until `bind` runs again.
 - **Bring answers into the ledger:** run `sheet pull <ledger>`, report every
   line, then run it with `--write` when the user asks. The ledger and the
   snapshot change together. Commit or discard them together. A file-owned cell

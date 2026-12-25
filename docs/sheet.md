@@ -45,9 +45,12 @@ back. `status` is written by the file side: `not_checked`, `current`, `stale`,
 or `retired`. A blank `status` is allowed. A column a person added in the sheet
 stays there and is not copied into the ledger.
 
-The ledger file is refused when:
+The ledger file is refused when, among other cases:
 
 - it has a top-level key other than `schema`, `columns`, and `rows`
+- a column is repeated, or two rows have the same `citation_id`
+- a row's `status` is not blank, `not_checked`, `current`, `stale`, or
+  `retired`
 - `verdict` is not sheet-owned, or `status` is not file-owned
 - a column id, a row key, or a `citation_id` is `__proto__`, `constructor`, or
   `prototype`
@@ -67,9 +70,11 @@ Exit 0 is done, 1 is refused with nothing written, 2 is usage.
 | `sheet pull LEDGER [--write]` | Copies sheet-owned cells into the ledger |
 | `sheet push LEDGER [--write]` | Copies file-owned cells into the sheet |
 
-`bind` needs the ledger to be committed. It refuses a ledger row whose
-sheet-owned cell holds a formula, or whose verdict is not blank, `supported`,
-`partly_supported`, or `unsupported`. Commit `.docsync.json`,
+`bind` needs the ledger to be committed. A bind that starts a base refuses
+when a row on the sheet for a ledger key has a sheet-owned cell that holds a
+formula, or a verdict that is not blank, `supported`, `partly_supported`, or
+`unsupported`.
+Commit `.docsync.json`,
 `.gitattributes`, and `.docsync/sheet/<name>.json` together when the binding
 should be shared. The `.xlsx`, the remote target, and the token are not
 committed; each clone names them itself.
@@ -208,29 +213,30 @@ For a workbook in the signed-in user's drive, the token needs `Files.ReadWrite`.
 `Sites.ReadWrite.All` is only for a workbook on another site. Prefer a copy in
 the user's own drive.
 
-The `--o365` argument is a drive path, a Graph item URL, or a sharing link.
 The item request asks for `id`, `name`, `file`, and `parentReference`, and
 refuses an item whose `mimeType` is not xlsx.
 
-The location is one of:
+The `--o365` location is one of:
 
 - a drive path starting with `/`, such as `/Documents/ledger.xlsx`
 - a Graph item URL with no query and no fragment
 - an `https` sharing link with no query and no fragment
 
 A query is refused, including a sharing link's `?e=` value, because that URL
-can carry a secret and must not be written into the repository. A location
-that looks like it contains a token is refused.
+can carry a secret, and the location is kept in this clone's git
+configuration and printed in output. A location that looks like it contains a
+token is refused.
 
 The workbook is a hosted copy. Anyone it is shared with can read it. This has
 not been tested against a live tenant. Try a copy first.
 
 Reads use the worksheet `usedRange` and ask only for `address`, `formulas`, and
 `values`. The range has to start at A1. Writes go through Graph `$batch`, in
-batches of 20. A value that starts with `=` is refused, because Graph would read
-it as a formula. One batch can apply some of its updates and fail the rest. A
-later batch can fail after an earlier one was sent. The ledger is left
-unchanged. The message says to look at the sheet, and it does not claim that
+batches of 20. A value that starts with `=` refuses the whole `push --write`
+before any batch is sent, because Graph would read it as a formula. Nothing is
+written, and the preview does not show it. One batch can apply some of its
+updates and fail the rest. A later batch can fail after an earlier one was
+sent. The ledger is left unchanged. The message says to look at the sheet, and it does not claim that
 nothing was written once a batch has been sent.
 
 ## Limits
