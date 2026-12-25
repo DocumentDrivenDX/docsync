@@ -1,4 +1,3 @@
-// Three-way merge of words, with the whitespace between them merged separately.
 import { opcodes } from "./difflib.ts";
 import { normWord } from "./markdown.ts";
 
@@ -38,7 +37,6 @@ function hunks(base: string[], other: string[]): Hunk[] {
   for (const [tag, a1, a2, b1, b2] of opcodes(base.slice(lo, hiBase), other.slice(lo, hiOther))) {
     if (tag === "equal") continue;
     if (tag === "replace" && a2 - a1 === b2 - b1)
-      // Keep unrelated neighbours apart.
       for (let k = 0; k < a2 - a1; k++) out.push([a1 + k + lo, a1 + k + 1 + lo, b1 + k + lo, b1 + k + 1 + lo]);
     else out.push([a1 + lo, a2 + lo, b1 + lo, b2 + lo]);
   }
@@ -48,11 +46,6 @@ function hunks(base: string[], other: string[]): Hunk[] {
 const sameWords = (a: Item[], b: Item[]) =>
   a.length === b.length && a.every((x, k) => normWord(x[0]) === normWord(b[k]![0]));
 
-/**
- * Both sides' word changes apply. A conflict is the same words changed differently,
- * or two insertions at one spot. Without `prefer` a conflict throws Conflicted;
- * with it the preferred side's words are kept and the conflict is returned.
- */
 export function merge3(
   base: string,
   ours: string,
@@ -85,7 +78,6 @@ export function merge3(
     groups.push([entry]);
   }
 
-  // For each side, where each unchanged base word sits.
   const where = { ours: new Map<number, number>(), theirs: new Map<number, number>() };
   for (const name of ["ours", "theirs"] as const) {
     let bi = 0;
@@ -113,7 +105,6 @@ export function merge3(
       const [b1, b2, o1, o2] = h;
       result.push(...range(at, b1));
       if (b2 - b1 === 1 && o2 - o1 === 1)
-        // A one-for-one substitution keeps the word's place for whitespace.
         result.push([w[o1]!, { [name]: o1, base: b1, [other]: where[other].get(b1) }]);
       else for (let j = o1; j < o2; j++) result.push([w[j]!, { [name]: j }]);
       at = b2;
@@ -147,7 +138,6 @@ export function merge3(
   items.push(...range(pos, baseKeys.length));
   if (conflicts.length && !prefer) throw new Conflicted(conflicts);
 
-  // The side that changed a piece of whitespace wins over the base.
   const pick = (b: string | undefined, o: string | undefined, t: string | undefined): string | undefined => {
     if (o !== undefined && t !== undefined) {
       if (o === t) return o;
@@ -166,7 +156,6 @@ export function merge3(
     };
     const found = pick(gap("base"), gap("ours"), gap("theirs"));
     if (found !== undefined) return found;
-    // A boundary only the merge made.
     for (const name of prefer === "theirs" ? (["theirs", "ours"] as const) : (["ours", "theirs"] as const)) {
       const iy = y[1][name];
       if (iy !== undefined && iy > 0) return texts[name].gaps[iy]!;

@@ -1,4 +1,3 @@
-// A file as a list of addressable blocks, patched without touching other bytes.
 import { opcodes } from "./difflib.ts";
 import { ESCAPED, escapeFootnotes } from "./markers.ts";
 
@@ -11,7 +10,6 @@ export interface Block {
   start: number;
   end: number;
   prefix: string;
-  /** For a quote paragraph: the lines of its whole quote, without and with its attribute line. */
   quote?: { start: number; end: number; attrEnd: number };
 }
 
@@ -74,7 +72,6 @@ export function splitFrontMatter(text: string): [string, string] {
   return ["", text];
 }
 
-/** The quote starting at line i: one block per paragraph, or one `other` block. */
 function parseQuote(lines: string[], i: number): { blocks: Block[]; next: number } {
   let end = i;
   while (end < lines.length && QUOTE.test(lines[end]!)) end++;
@@ -156,7 +153,6 @@ export function parse(body: string): { lines: string[]; blocks: Block[] } {
   return { lines, blocks };
 }
 
-/** A block's source text without its list, heading or quote prefix, line breaks kept. */
 export function blockSource(lines: string[], b: Block): string {
   if (b.kind === "quote") return lines.slice(b.start, b.end).map((l) => l.replace(QUOTE, "")).join("\n");
   return [lines[b.start]!.slice(b.prefix.length), ...lines.slice(b.start + 1, b.end)].join("\n");
@@ -164,7 +160,6 @@ export function blockSource(lines: string[], b: Block): string {
 
 export const words = (text: string): string[] => text.split(/\s+/).filter(Boolean);
 
-/** A word with escapes, emphasis style, autolinks and a hard-break backslash made alike. */
 export function normWord(word: string): string {
   let w = word.replace(ESCAPED, "$1");
   w = w.replace(/^<(https?:\/\/[^>\s]+)>$/, "[$1]($1)");
@@ -172,7 +167,6 @@ export function normWord(word: string): string {
   return w.endsWith("\\") && w.length > 1 ? w.slice(0, -1) : w;
 }
 
-/** `old` with only the words that differ from `next` replaced; kept words keep spacing and escapes. */
 export function patchWords(old: string, next: string): string {
   const pieces = [...old.matchAll(/(\s*)(\S+)/g)];
   const seps = pieces.map((p) => p[1]!);
@@ -204,7 +198,6 @@ const escapeCell = (text: string) => text.replace(/(?<!\\)\|/g, "\\|");
 
 const numbered = (b: Block) => /^\s*\d/.test(b.prefix);
 
-/** The indexes of the items that form one list with item k. */
 function listGroup(blocks: Block[], k: number): number[] {
   let lo = k;
   let hi = k;
@@ -261,7 +254,6 @@ export function applyOps(body: string, ops: unknown): string {
   const insertAt = (at: number, add: string[]) => inserts.set(at, [...(inserts.get(at) ?? []), ...add]);
 
   const tableRows = (n: number): number[] => {
-    // Rows a and b are lines of one table when adjacent or split only by its separator.
     const joined = (a: number, b: number) => {
       const gap = blocks[b]!.start - blocks[a]!.end;
       return gap === 0 || (gap === 1 && isSeparator(lines[blocks[a]!.end]!));
@@ -311,10 +303,8 @@ export function applyOps(body: string, ops: unknown): string {
             end = b.quote!.attrEnd;
             if (end < lines.length - 1 && blank(lines[end]!)) end++;
           } else if (members.some((k) => k > n && !deleted.has(k))) {
-            // The bare `>` lines after this paragraph go with it.
             while (end < b.quote!.end && blank(lines[end]!.replace(QUOTE, ""))) end++;
           } else {
-            // The last paragraphs go with the bare `>` lines before them.
             while (start > b.quote!.start && blank(lines[start - 1]!.replace(QUOTE, ""))) start--;
           }
         }
@@ -345,7 +335,6 @@ export function applyOps(body: string, ops: unknown): string {
     } else if (op.op === "insert") {
       const b = block(op.after);
       const what = op.kind ?? "paragraph";
-      // Anything but another quote paragraph goes after the whole quote.
       let at = b.end;
       if (b.kind === "quote" && what !== "quote") {
         if (quoteMembers(b).at(-1) !== op.after)
@@ -431,10 +420,6 @@ export function refuseCrlf(text: string): void {
     throw new Refused("the file has CRLF line endings; convert it to LF or edit it in the repository");
 }
 
-/**
- * The Markdown to create a doc from: the body with each paragraph on one line,
- * footnotes as literal text, and without front matter or quote attribute lines.
- */
 export function prepare(text: string): string {
   refuseCrlf(text);
   const { lines, blocks } = parse(splitFrontMatter(text)[1]);
@@ -450,7 +435,6 @@ export function prepare(text: string): string {
     if (b.start < at) continue;
     const between = lines.slice(at, b.start);
     out.push(...between);
-    // Adjacent footnote definitions must stay separate paragraphs in the doc.
     if (b.kind === "paragraph" && previous && !between.length) out.push("");
     if (b.kind === "other") {
       out.push(...lines.slice(b.start, b.end));

@@ -1,4 +1,3 @@
-// The Claude Docs adapter: changed-blocks reads to file edits, and file changes to doc edits.
 import { alignSignatures, likeness } from "./align.ts";
 import { opcodes } from "./difflib.ts";
 import { escapeFootnotes, literal, plainAndSpans, unescapeMarkdown } from "./markers.ts";
@@ -9,12 +8,6 @@ import {
 import { merge3 } from "./merge.ts";
 import { elements, innerText, parseXml, type Element } from "./xml.ts";
 
-// ---- reading a doc ------------------------------------------------------------
-
-/**
- * The doc as it says today: comment marks and suggestion lists removed, proposed
- * insertions left out and proposed deletions kept. Returns the open suggestion ids.
- */
 export function readDoc(xml: string): { root: Element; suggestions: Set<string> } {
   const root = parseXml(xml);
   const suggestions = new Set<string>();
@@ -49,7 +42,6 @@ function tokens(e: Element, into: Token[] = []): Token[] {
       const fence = raw.includes("`") ? "``" : "`";
       into.push({ raw: fence + raw + fence });
     } else if (c.tag in MARKS) {
-      // The doc can split one marked phrase into several runs.
       const last = into.at(-1);
       if (last && "mark" in last && last.mark === c.tag) tokens(c, last.inner);
       else into.push({ mark: c.tag, inner: tokens(c) });
@@ -65,7 +57,6 @@ function tokens(e: Element, into: Token[] = []): Token[] {
 function render(list: Token[]): string {
   let out = "";
   let plain = "";
-  // Neighbouring plain runs are joined first: a marker can span two of them.
   const flush = () => {
     out += literal(plain);
     plain = "";
@@ -89,7 +80,6 @@ function render(list: Token[]): string {
 
 export const runsToMarkdown = (e: Element) => render(tokens(e));
 
-/** A read prints a session's first id in full and later ones short (`.90`). */
 function fullIds(root: Element): void {
   let session = "";
   const walk = (e: Element) => {
@@ -113,7 +103,6 @@ interface Cell {
   plain: string;
 }
 
-/** A full read of a doc: its tree of ids, and its units numbered like a file's blocks. */
 export class Doc {
   rev: string | undefined;
   node: string | undefined;
@@ -237,8 +226,6 @@ export class Doc {
   }
 }
 
-// ---- doc -> git ---------------------------------------------------------------
-
 export function editsFromRead(oldXml: string, deltaXml: string, text: string): { ops: Op[]; report: string[] } {
   const file = parse(splitFrontMatter(text)[1]);
   const { blocks } = file;
@@ -276,7 +263,7 @@ export function editsFromRead(oldXml: string, deltaXml: string, text: string): {
         if (!Number.isInteger(n) || n < 0) throw new Refused("the read has a bad gap");
         pointer += n;
       } else if (c.tag === "gone") {
-        if (!old.tag.has(id)) continue; // made and deleted after the synced revision
+        if (!old.tag.has(id)) continue;
         if (olds.indexOf(id) !== pointer) throw new Refused(`deleted block ${id} is not where the synced doc had it`);
         const first = old.first.get(id);
         if (first === undefined)
@@ -302,7 +289,6 @@ export function editsFromRead(oldXml: string, deltaXml: string, text: string): {
       if (k !== "heading" && now[k] !== was[k])
         throw new Refused(`${c.tag} ${id} changed its \`${k}\` (${was[k]} to ${now[k]}); change it in the repository`);
     if (c.tag === "paragraph" && parent !== "root") {
-      // The paragraph of a quote is its own block; that of a list item is the item.
       const n = old.quoteOf.has(id) ? old.src.get(id)! : old.src.get(parent)!;
       ops.push({ op: "replace", block: n, text: blockText(c) });
     } else if (c.tag === "paragraph") {
@@ -377,9 +363,6 @@ export function editsFromRead(oldXml: string, deltaXml: string, text: string): {
   };
 }
 
-// ---- git -> doc ---------------------------------------------------------------
-
-/** A block's text as the doc holds it: unwrapped words, or a row's cells. */
 function blockTexts(lines: string[], b: Block): string[] {
   if (b.kind === "row") return splitCells(lines[b.start]!).cells.map((c) => c.trim().replaceAll("\\|", "|"));
   const text = words(blockSource(lines, b)).join(" ");
@@ -389,7 +372,6 @@ function blockTexts(lines: string[], b: Block): string[] {
 type File = { lines: string[]; blocks: Block[] };
 const signature = (f: File, b: Block) => `${b.kind}\0${alnum(blockTexts(f.lines, b).join(" "))}`;
 
-/** Which base block each surviving file block was, and the file blocks that are new. */
 function alignBlocks(base: File, now: File) {
   return alignSignatures(base.blocks.map((b) => signature(base, b)), now.blocks.map((x) => signature(now, x)));
 }
@@ -401,7 +383,6 @@ function prefixSignature(b: Block): string {
   return `${m[1]!.length} ${/\d/.test(m[2]!) ? "1" : m[2]} ${(m[3] ?? "").toLowerCase()}`;
 }
 
-/** How often `needle` occurs: the doc matches a quoted phrase without regard to case, so this does too. */
 function occurrences(haystack: string, needle: string): number {
   const text = haystack.toLowerCase();
   const word = needle.toLowerCase();
@@ -418,7 +399,6 @@ const sameText = (a: string, b: string) => {
 
 export type DocOp = Record<string, unknown> & { op: "replace" | "delete" | "insert" | "move" };
 
-/** One `update` worth of ops. `mayRefuse` marks block rewrites, which the doc refuses when a comment hangs on the words. */
 export interface Batch {
   n: number;
   of: number;
@@ -426,12 +406,6 @@ export interface Batch {
   ops: DocOp[];
 }
 
-/**
- * Splits ops into batches in order. Every op addresses its block by id or its words by
- * quote, never by position, so a batch is valid whether or not the ones before it
- * landed. The whole-block rewrites form batches of their own, last, so that one the
- * doc refuses cannot hold back the rest.
- */
 function batch(ops: DocOp[], rewrites: DocOp[], size: number): Batch[] {
   if (!Number.isInteger(size) || size < 1) throw new Refused("--batch-size must be a whole number of 1 or more");
   const groups: [DocOp[], boolean][] = [];
@@ -442,12 +416,6 @@ function batch(ops: DocOp[], rewrites: DocOp[], size: number): Batch[] {
   }));
 }
 
-/**
- * The doc `update` ops that bring the file's changes since the base into the doc as
- * it is now. `record` wins where both changed the same words. Anything that cannot
- * be written as plain words with certainty is named in the report. Send the ops in
- * the order given.
- */
 export function docOps(
   baseText: string, fileText: string, oldXml: string, nowXml: string, record: "git" | "doc",
 ): { ops: DocOp[]; report: string[] } {
@@ -455,7 +423,6 @@ export function docOps(
   return { ops: [...ops, ...rewrites], report };
 }
 
-/** The same ops in ordered batches of at most `size`, each one `update` (see `batch`). */
 export function docOpBatches(
   baseText: string, fileText: string, oldXml: string, nowXml: string, record: "git" | "doc", size: number,
 ): { rev?: string; batches: Batch[]; report: string[] } {
@@ -493,9 +460,6 @@ function planDocOps(
     signatures.set(s, (signatures.get(s) ?? 0) + 1);
   }
 
-  // Blocks that moved whole: a paragraph, heading, list or table, untouched in the doc and in the
-  // file's text, that the alignment saw as gone from one place and new in another. They are moved
-  // by id, which keeps the comments on their words, instead of deleted and typed again.
   const moves: { id: string; first: number }[] = [];
   {
     const newSignatures = new Map<string, number[]>();
@@ -544,7 +508,6 @@ function planDocOps(
     moves.sort((a, b) => a.first - b.first);
   }
 
-  // Every text the doc can be searched in, in document order.
   const flat: [string, string][] = [];
   for (const id of now.order) {
     const cells = now.cells.get(id);
@@ -556,7 +519,6 @@ function planDocOps(
     .filter((id) => now.plain.has(id) && !["paragraph", "listItem"].includes(now.tag.get(id)!))
     .map((id) => now.plain.get(id)!);
 
-  // Whole-block rewrites, for the changes that carry formatting: they go last and apart.
   const rewrites: DocOp[] = [];
   const sorted = (xs: string[]) => [...xs].sort().join("\0");
 
@@ -574,14 +536,12 @@ function planDocOps(
       report.push(`conflict in ${key} resolved for ${record}: git '${c.ours}' / doc '${c.theirs}'`);
     const seen = (t: string) => words(plainAndSpans(t).plain).map(normWord).join(" ");
     if (sameText(merged.text, current)) {
-      // The doc's words win here, and they are not the file's: someone edited the doc.
       if (seen(current) !== seen(targetMd) && seen(current) !== seen(baseMd))
         report.push(`${key}: the doc's text differs from the file's (edited in the doc since the synced revision); pull the doc's change or the two stay apart`);
       return;
     }
     const cur = plainAndSpans(current);
     const mer = plainAndSpans(merged.text);
-    // Words are found where the doc really has them: its own text and spacing.
     const tok = [...currentPlain.matchAll(/\S+/g)].map((m) => ({ w: m[0], s: m.index, e: m.index + m[0].length }));
     const cw = tok.map((t) => t.w);
     const mw = words(mer.plain);
@@ -590,7 +550,6 @@ function planDocOps(
       return;
     }
     if (sorted(cur.spans) !== sorted(mer.spans)) {
-      // Formatting differs, which a text edit cannot carry: write the block again.
       const made = rewrite?.(escapeFootnotes(merged.text));
       if (made === undefined || typeof made === "string") {
         report.push(`${key}: ${made ?? "changed in the file with formatting the doc cannot take in place; sync it by hand"}`);
@@ -606,11 +565,9 @@ function planDocOps(
       return;
     }
     if (lo === hi) {
-      // A pure insertion needs an anchor word.
       if (lo > 0) replacement = [cw[--lo]!, ...replacement];
       else replacement = [...replacement, cw[hi++]!];
     } else if (!replacement.length) {
-      // A pure deletion keeps a neighbour, so the new text is not empty.
       if (lo > 0) replacement = [cw[--lo]!];
       else if (hi < cw.length) replacement = [cw[hi++]!];
       else {
@@ -619,7 +576,6 @@ function planDocOps(
       }
     }
     const span = (a: number, b: number) => (b > a ? currentPlain.slice(tok[a]!.s, tok[b - 1]!.e) : "");
-    // Widen the quoted words until they are unique.
     let [start, end] = [lo, hi];
     for (;;) {
       const quoted = span(start, end);
@@ -706,7 +662,6 @@ function planDocOps(
         }));
       });
     } else {
-      // The doc block that holds the words: the paragraph itself, or a list item's own.
       const holder = now.tag.get(id) === "listItem" ? now.kids.get(id)!.find((k) => now.tag.get(k) === "paragraph")! : id;
       const prefix = b.kind === "heading" ? b.prefix.trim() + " " : "";
       replaceIn(id, old.md.get(id)!, goal[0]!, now.md.get(id)!, now.plain.get(id)!, undefined, (md) =>
@@ -730,15 +685,11 @@ function planDocOps(
     inserts.push([m, { op: "insert", target: { kind: "blocks", ids: [id] }, side, source }]);
   const markdown = (content: string) => ({ as: "markdown", from: { kind: "inline", content } });
 
-  // A block added in the doc and since landed in the file is new on both sides.
   const bornInDoc = new Set(now.order.filter((id) => !old.tag.has(id)));
-  // Compared as the words a reader sees, so formatting does not hide a block that landed.
   const docWords = (id: string) => plainAndSpans(now.cells.get(id)?.map((c) => c.md).join(" ") ?? now.md.get(id) ?? "").plain;
   const fileWords = (m: number) => plainAndSpans(blockTexts(file.lines, file.blocks[m]!).join(" ")).plain;
-  // A table row can only be a table row.
   const sameShape = (id: string, m: number) => now.cells.has(id) === (file.blocks[m]!.kind === "row");
   const landed = new Map<number, string>();
-  // Every exact pair is found before any near one is guessed.
   for (const m of added) {
     const id = [...bornInDoc].find(
       (x) => sameShape(x, m) && alnum(fileWords(m)) !== "" && sameText(docWords(x), fileWords(m)),
@@ -760,10 +711,8 @@ function planDocOps(
     if (best !== undefined) nearly.set(best, id);
   }
   const inDoc = (m: number) => landed.has(m) || nearly.has(m);
-  // Where each file block sits in the doc, so that a new one goes after its neighbour.
   const placed = new Map([...anchors, ...landed, ...nearly]);
 
-  // Moves go in file order, each after the block that precedes it in the file.
   const moveCandidates: { id: string; anchor: string; side: "after" | "before" }[] = [];
   for (const { id, first } of moves) {
     let previous: string | undefined;
@@ -776,9 +725,6 @@ function planDocOps(
     moveCandidates.push({ id, anchor, side: previous !== undefined ? "after" : "before" });
   }
 
-  // New blocks that follow one another go in together, as one insert, after the doc block
-  // that precedes them in the file. They are placed by id, so they never depend on the
-  // position or count of anything inserted before them.
   const indentOf = (b: Block) => /^\s*/.exec(b.prefix)![0].length;
   const listy = (k?: Kind) => k === "item" || k === "row";
   const skip = new Set<number>();
@@ -826,7 +772,6 @@ function planDocOps(
     const nextAt = firstPlacedAfter(n);
     const next = nextAt === undefined ? undefined : placed.get(nextAt);
     m = n;
-    // The new blocks that carry on the list or table of the block before them.
     let lead: number[] = [];
     if (previous !== undefined && now.tag.get(previous) === "listItem") {
       const was = file.blocks[previousAt]!;
@@ -871,7 +816,6 @@ function planDocOps(
       }
     }
     if (!rest.length) continue;
-    // The rest becomes Markdown of its own, tables with a header and a rule.
     let md = "";
     let last: Block | undefined;
     for (let i = 0; i < rest.length; i++) {
@@ -900,7 +844,6 @@ function planDocOps(
     else report.push(`file block ${rest[0]}: new, with nothing in the doc to anchor to; add it by hand`);
   }
 
-  // Deleting every row of a table, or paragraph of a quote, deletes the whole block.
   const groups = new Map<string, DocOp[]>();
   const idOf = (d: DocOp) => (d.target as { ids: string[] }).ids[0]!;
   for (const d of deletes) {
@@ -919,7 +862,6 @@ function planDocOps(
     } else finalDeletes.push(...group);
   }
   const lastFirst = (list: [number, DocOp][]) => list.sort((x, y) => y[0] - x[0]).map((x) => x[1]);
-  // A block already where it belongs, once the deletes are done, is not moved: the doc refuses a no-op.
   const gone = new Set(finalDeletes.flatMap((d) => (d.target as { ids: string[] }).ids));
   const sequence = now.kids.get("root")!.filter((x) => !gone.has(x));
   const moveOps: DocOp[] = [];

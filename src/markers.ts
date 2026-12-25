@@ -1,7 +1,3 @@
-// Markers are footnote references, citation brackets and attribute lists. They are
-// how a manuscript marks citations and spans, and a Claude Doc holds them as
-// plain text, so nothing inside one is escaped or read as formatting.
-
 const FOOTNOTE = /\[\^[^\]\s]+\]/g;
 const ATTRIBUTES =
   /\{(?:\s*(?:\.[A-Za-z][\w-]*|#[A-Za-z][\w:.-]*|[A-Za-z][\w-]*="(?:[^"\\]|\\.)*"))+\s*\}/g;
@@ -14,7 +10,6 @@ export function unescapeMarkdown(text: string): string {
   return text.replace(ESCAPED, "$1");
 }
 
-/** Sorted, non-overlapping [start, end) ranges of the markers in `text`. */
 export function markerSpans(text: string): [number, number][] {
   const spans: [number, number][] = [];
   for (const re of [FOOTNOTE, ATTRIBUTES, BRACKETED]) {
@@ -35,7 +30,6 @@ export function markerSpans(text: string): [number, number][] {
 
 const WORD = /[\p{L}\p{N}]/u;
 
-/** Text a doc holds literally, as Markdown: escape what Markdown would otherwise read. */
 export function literal(text: string): string {
   const spans = markerSpans(text);
   let out = "";
@@ -49,7 +43,6 @@ export function literal(text: string): string {
       if (ch === "*" || ch === "`" || ch === "\\") escape = true;
       else if (ch === "<") escape = /[A-Za-z/!?]/.test(text[i + 1] ?? "");
       else if (ch === "_") {
-        // An underscore run inside a word starts no emphasis.
         let a = i;
         let b = i;
         while (text[a - 1] === "_") a--;
@@ -62,14 +55,12 @@ export function literal(text: string): string {
   return out;
 }
 
-/** True when Markdown would read part of `text` as formatting, a link or HTML. */
 export function hasFormatting(text: string): boolean {
   let bare = text.replace(ESCAPED, " ");
   for (const [a, b] of markerSpans(bare).reverse()) bare = bare.slice(0, a) + " " + bare.slice(b);
   return /[*`]|~~|\]\(|<[A-Za-z/!?]|(?<![\p{L}\p{N}_])_|_(?![\p{L}\p{N}_])/u.test(bare);
 }
 
-/** Footnote syntax as a Claude Doc accepts it: literal text. Code spans are left alone. */
 export function escapeFootnotes(text: string): string {
   return text
     .split(/(`+[^`]*`+)/)
@@ -79,11 +70,6 @@ export function escapeFootnotes(text: string): string {
 
 const PUA = 0xe000;
 
-/**
- * Markdown as the words a reader sees: escapes resolved, code, emphasis, strike and
- * link syntax removed. `spans` lists what was marked, so two texts can be told apart
- * by formatting alone.
- */
 export function plainAndSpans(md: string): { plain: string; spans: string[] } {
   const spans: string[] = [];
   const hide = (t: string) => t.replace(ESCAPED, (_, c: string) => String.fromCharCode(PUA + c.charCodeAt(0)));

@@ -1,9 +1,7 @@
-// Which entry of one list each entry of another is, for lists of blocks.
 import { opcodes, ratio } from "./difflib.ts";
 
 export const likeness = (a: string, b: string) => ratio([...a], [...b]);
 
-/** A signature is a block's kind, a NUL, and its comparable text. */
 export function alignSignatures(a: string[], b: string[]): { mapping: Map<number, number>; added: number[] } {
   const kind = (s: string) => s.split("\0")[0];
   const text = (s: string) => s.split("\0")[1]!;
@@ -16,7 +14,6 @@ export function alignSignatures(a: string[], b: string[]): { mapping: Map<number
     if (tag === "equal" || (tag === "replace" && sameShape)) {
       for (let k = 0; k < a2 - a1; k++) mapping.set(a1 + k, b1 + k);
     } else if (tag === "replace") {
-      // Pair edited blocks in order by how much text they share.
       let at = b1;
       for (let i = a1; i < a2; i++) {
         let best: number | undefined;

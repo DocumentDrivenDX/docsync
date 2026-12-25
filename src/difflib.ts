@@ -1,6 +1,3 @@
-// The part of Python's difflib.SequenceMatcher that draftsync relies on, without
-// junk heuristics (autojunk=False), so that merges match the original's.
-
 export type Tag = "equal" | "replace" | "delete" | "insert";
 export type Opcode = [Tag, number, number, number, number];
 
