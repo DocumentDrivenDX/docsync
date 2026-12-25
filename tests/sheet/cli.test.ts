@@ -10,7 +10,7 @@ import { ledger, sheetRows, workbook, type RowInput } from "./make.ts";
 const CLI = join(import.meta.dir, "../../src/cli.ts");
 
 function setup(items: RowInput[] = [
-  { citation_id: "c1", chapter: "1", status: "not_checked", reviewer: "Ada", label: "keep" },
+  { citation_id: "c1", chapter: "1", status: "not_checked", reviewer: "reviewer-1", label: "keep" },
   { citation_id: "c2", chapter: "1", status: "not_checked" },
 ]) {
   const root = mkdtempSync(join(tmpdir(), "docsync-sheet-"));
@@ -78,7 +78,7 @@ describe("sheet commands", () => {
     expect(s.git("config", "--local", "--get", "docsync.sheet.cites.path").trim()).toBe(realpathSync(s.xlsx));
 
     s.book([
-      { citation_id: "c1", chapter: "9", status: "stale", verdict: "supported", fix: "cite p. 4", reviewer: "Ada", label: "keep" },
+      { citation_id: "c1", chapter: "9", status: "stale", verdict: "supported", fix: "cite p. 4", reviewer: "reviewer-1", label: "keep" },
       { citation_id: "c2", chapter: "1", status: "not_checked", verdict: "maybe" },
     ]);
     const before = readFileSync(s.xlsx);
@@ -93,13 +93,13 @@ describe("sheet commands", () => {
     const pulled = s.ok("sheet", "pull", "ledger.json", "--write");
     expect(pulled).toContain("wrote ledger.json and .docsync/sheet/cites.json");
     const data = s.data();
-    expect(data.rows[0]).toMatchObject({ citation_id: "c1", chapter: "1", status: "not_checked", verdict: "supported", fix: "cite p. 4", reviewer: "Ada", label: "keep" });
+    expect(data.rows[0]).toMatchObject({ citation_id: "c1", chapter: "1", status: "not_checked", verdict: "supported", fix: "cite p. 4", reviewer: "reviewer-1", label: "keep" });
     expect(data.rows[1]?.verdict).toBe("");
     expect(data.columns.find((column) => column.id === "verdict")?.label).toBe("Verdict");
     s.commit();
     // The sheet's chapter edit was listed and left. Put that cell back so the ledger's edit is the only one.
     s.book([
-      { citation_id: "c1", chapter: "1", status: "not_checked", verdict: "supported", fix: "cite p. 4", reviewer: "Ada" },
+      { citation_id: "c1", chapter: "1", status: "not_checked", verdict: "supported", fix: "cite p. 4", reviewer: "reviewer-1" },
       { citation_id: "c2", chapter: "1", status: "not_checked", verdict: "maybe" },
     ]);
 
@@ -118,7 +118,7 @@ describe("sheet commands", () => {
     expect(pushed).toContain("wrote ");
     expect(pushed).toContain("docsync-backups");
     const after = readFileSync(s.xlsx);
-    expect(readXlsx(after, "Citations").rows[0]?.cells).toMatchObject({ chapter: "2", verdict: "supported", reviewer: "Ada", scratch: "keep-me" });
+    expect(readXlsx(after, "Citations").rows[0]?.cells).toMatchObject({ chapter: "2", verdict: "supported", reviewer: "reviewer-1", scratch: "keep-me" });
     expect(readXlsx(after, "Citations").rows[1]?.cells.verdict).toBe("maybe");
     expect(readXlsx(after, "Notes").rows[0]?.cells).toBeUndefined();
     expect(listNote(after)).toContain("leave this tab");
@@ -135,12 +135,12 @@ describe("sheet commands", () => {
     const s = setup();
     s.bind();
     s.put([
-      { citation_id: "c1", chapter: "git", status: "current", reviewer: "Ada", label: "keep" },
+      { citation_id: "c1", chapter: "git", status: "current", reviewer: "reviewer-1", label: "keep" },
       { citation_id: "c2", chapter: "only-git", status: "current" },
     ]);
     s.commit();
     s.book([
-      { citation_id: "c1", chapter: "sheet", status: "not_checked", reviewer: "Ada" },
+      { citation_id: "c1", chapter: "sheet", status: "not_checked", reviewer: "reviewer-1" },
       { citation_id: "c2", chapter: "1", status: "not_checked" },
     ]);
     const before = readFileSync(s.xlsx);
@@ -157,7 +157,7 @@ describe("sheet commands", () => {
   });
 
   test("a key that left the ledger is retired and its reviewer cell stays", () => {
-    const s = setup([{ citation_id: "c1", chapter: "1", status: "current", reviewer: "Ada" }]);
+    const s = setup([{ citation_id: "c1", chapter: "1", status: "current", reviewer: "reviewer-1" }]);
     s.bind();
     s.put([]);
     s.commit();
@@ -165,7 +165,7 @@ describe("sheet commands", () => {
     expect(out).toContain("c1 status: 'current' -> 'retired'");
     const row = readXlsx(readFileSync(s.xlsx), "Citations").rows[0];
     expect(row?.cells.status).toBe("retired");
-    expect(row?.cells.reviewer).toBe("Ada");
+    expect(row?.cells.reviewer).toBe("reviewer-1");
   });
 
   test("a new key is appended with the reviewer cells the ledger already has", () => {
@@ -199,8 +199,8 @@ describe("sheet commands", () => {
       name: "Citations",
       rows: [
         ["citation_id", "chapter", "status", "verdict", "fix", "reviewer", "note"],
-        ["c1", "1", "not_checked", "", "", "Ada", ""],
-        ["c1", "9", "not_checked", "", "", "Ada", ""],
+        ["c1", "1", "not_checked", "", "", "reviewer-1", ""],
+        ["c1", "9", "not_checked", "", "", "reviewer-1", ""],
       ],
     }]));
     const dup = s.run("sheet", "pull", "ledger.json", "--write");
@@ -227,7 +227,7 @@ describe("sheet commands", () => {
   test("an open file is not replaced, and a conflict copy is only named", () => {
     const s = setup();
     s.bind();
-    s.put([{ citation_id: "c1", chapter: "2", status: "not_checked", reviewer: "Ada", label: "keep" }, { citation_id: "c2", chapter: "1", status: "not_checked" }]);
+    s.put([{ citation_id: "c1", chapter: "2", status: "not_checked", reviewer: "reviewer-1", label: "keep" }, { citation_id: "c2", chapter: "1", status: "not_checked" }]);
     s.commit();
     writeFileSync(join(s.shared, "~$Citations ledger.xlsx"), "x");
     const before = readFileSync(s.xlsx);
@@ -286,7 +286,7 @@ describe("sheet commands", () => {
   });
 
   test("a ledger-only edit is not a sheet change, and a retired row does not stay dirty", () => {
-    const s = setup([{ citation_id: "c1", chapter: "1", status: "current", reviewer: "Ada" }]);
+    const s = setup([{ citation_id: "c1", chapter: "1", status: "current", reviewer: "reviewer-1" }]);
     s.bind();
     s.put([]);
     s.commit();
@@ -357,7 +357,7 @@ describe("sheet commands", () => {
     const s = setup();
     s.bind();
     s.book([
-      { citation_id: "c1", chapter: "1", status: "not_checked", verdict: "supported", reviewer: "Ada" },
+      { citation_id: "c1", chapter: "1", status: "not_checked", verdict: "supported", reviewer: "reviewer-1" },
       { citation_id: "c2", chapter: "1", status: "not_checked" },
     ]);
     s.ok("sheet", "pull", "ledger.json", "--write");
@@ -374,7 +374,7 @@ describe("sheet commands", () => {
     const s = setup();
     s.bind();
     const original = readFileSync(s.xlsx);
-    s.put([{ citation_id: "c1", chapter: "2", status: "not_checked", reviewer: "Ada", label: "keep" }, { citation_id: "c2", chapter: "1", status: "not_checked" }]);
+    s.put([{ citation_id: "c1", chapter: "2", status: "not_checked", reviewer: "reviewer-1", label: "keep" }, { citation_id: "c2", chapter: "1", status: "not_checked" }]);
     s.commit();
     expect(existsSync(join(s.repo, ".git/docsync-backups"))).toBe(false);
     s.ok("sheet", "push", "ledger.json", "--write");

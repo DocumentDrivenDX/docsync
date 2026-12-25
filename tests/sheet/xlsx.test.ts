@@ -13,7 +13,7 @@ const packed = (bytes: Uint8Array, name: string) => readZip(bytes).find((entry) 
 
 const cite = (chapter: string, extra: Cell[] = []): Cell[][] => [
   ["citation_id", "chapter", "status", "verdict", "fix", "reviewer", "note", "scratch"],
-  ["c1", chapter, "not_checked", "", "", { text: "Ada", style: "4" }, { rich: ["see", " note"] }, "keep-me", ...extra],
+  ["c1", chapter, "not_checked", "", "", { text: "reviewer-1", style: "4" }, { rich: ["see", " note"] }, "keep-me", ...extra],
 ];
 
 describe("xlsx", () => {
@@ -98,7 +98,7 @@ describe("xlsx", () => {
     expect(grid.rows.map((row) => row.cells.citation_id)).toEqual(["c1", "c2"]);
     expect(grid.rows[0]?.cells.scratch).toBe("keep-me");
     expect(grid.rows[0]?.cells.note).toBe("see note");
-    expect(grid.rows[0]?.cells.reviewer).toBe("Ada");
+    expect(grid.rows[0]?.cells.reviewer).toBe("reviewer-1");
     expect(worksheetXml(next, "Citations")).toContain('s="4"');
     expect(worksheetXml(next, "Citations")).toContain('ref="A1:H3"');
     expect(worksheetXml(bytes, "Citations")).toContain('ref="A1:H2"');

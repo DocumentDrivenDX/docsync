@@ -86,7 +86,7 @@ function setup(kind: "google" | "o365") {
     return r.stdout.toString();
   };
   git("init", "-q");
-  const items: RowInput[] = [{ citation_id: "c1", chapter: "1", status: "not_checked", reviewer: "Ada" }];
+  const items: RowInput[] = [{ citation_id: "c1", chapter: "1", status: "not_checked", reviewer: "reviewer-1" }];
   writeFileSync(join(repo, "ledger.json"), ledger(items));
   git("add", "-A");
   git("commit", "-qm", "start");
@@ -114,7 +114,7 @@ function setup(kind: "google" | "o365") {
 describe("remote sheets", () => {
   test("a Google Sheet round trip uses the fixture and does not run curl", () => {
     const s = setup("google");
-    const body = values([["c1", "1", "not_checked", "supported", "", "Ada", ""]]);
+    const body = values([["c1", "1", "not_checked", "supported", "", "reviewer-1", ""]]);
     const fixture = googleFixture(body, {
       expectBody: { valueInputOption: "RAW", data: [{ range: "'Citations'!B2", values: [["2"]] }] },
       json: update,
@@ -141,7 +141,7 @@ describe("remote sheets", () => {
 
   test("an Office 365 workbook round trip uses the fixture and does not run curl", () => {
     const s = setup("o365");
-    const row = ["c1", "1", "not_checked", "supported", "", "Ada", ""];
+    const row = ["c1", "1", "not_checked", "supported", "", "reviewer-1", ""];
     const fixture = graphFixture(
       { formulas: values([row]), values: values([row]) },
       {
@@ -177,7 +177,7 @@ describe("remote sheets", () => {
 
   test("a committed target is refused until this clone binds its own", () => {
     const s = setup("google");
-    const fixture = googleFixture(values([["c1", "1", "not_checked", "supported", "", "Ada", ""]]));
+    const fixture = googleFixture(values([["c1", "1", "not_checked", "supported", "", "reviewer-1", ""]]));
     s.ok(fixture, "sheet", "bind", "ledger.json", "--google", ID, "--name", "cites");
     const bindings = JSON.parse(readFileSync(join(s.repo, ".docsync.json"), "utf8"));
     bindings.bindings[0].target = "attackerSheetId01";
@@ -203,14 +203,14 @@ describe("remote sheets", () => {
 
   test("binding a Google Sheet again sets this clone's target and leaves the base alone", () => {
     const s = setup("google");
-    s.ok(googleFixture(values([["c1", "1", "not_checked", "", "", "Ada", ""]])), "sheet", "bind", "ledger.json", "--google", ID, "--name", "cites");
+    s.ok(googleFixture(values([["c1", "1", "not_checked", "", "", "reviewer-1", ""]])), "sheet", "bind", "ledger.json", "--google", ID, "--name", "cites");
     s.git("add", "-A");
     s.git("commit", "-qm", "bind");
     writeFileSync(join(s.repo, "ledger.json"), readFileSync(join(s.repo, "ledger.json"), "utf8").replace('"chapter": "1"', '"chapter": "2"'));
     s.git("add", "-A");
     s.git("commit", "-qm", "chapter");
     s.git("config", "--local", "--unset-all", "docsync.sheet.cites.target");
-    const fixture = googleFixture(values([["c1", "3", "not_checked", "supported", "", "Ada", ""]]));
+    const fixture = googleFixture(values([["c1", "3", "not_checked", "supported", "", "reviewer-1", ""]]));
     const state = () => [".docsync.json", ".docsync/sheet/cites.json"].map((file) => readFileSync(join(s.repo, file)));
     const before = state();
     const tab = s.run(fixture, "sheet", "bind", "ledger.json", "--google", ID, "--sheet", "Other");
@@ -228,7 +228,7 @@ describe("remote sheets", () => {
 
   test("binding an Office 365 workbook again sets this clone's target and leaves the base alone", () => {
     const s = setup("o365");
-    const row = ["c1", "1", "not_checked", "", "", "Ada", ""];
+    const row = ["c1", "1", "not_checked", "", "", "reviewer-1", ""];
     s.ok(graphFixture({ formulas: values([row]), values: values([row]) }), "sheet", "bind", "ledger.json", "--o365", "/Documents/ledger.xlsx", "--name", "cites");
     s.git("add", "-A");
     s.git("commit", "-qm", "bind");
@@ -236,7 +236,7 @@ describe("remote sheets", () => {
     s.git("add", "-A");
     s.git("commit", "-qm", "chapter");
     s.git("config", "--local", "--unset-all", "docsync.sheet.cites.target");
-    const changed = ["c1", "3", "not_checked", "supported", "", "Ada", ""];
+    const changed = ["c1", "3", "not_checked", "supported", "", "reviewer-1", ""];
     const fixture = graphFixture({ formulas: values([changed]), values: values([changed]) });
     const state = () => [".docsync.json", ".docsync/sheet/cites.json"].map((file) => readFileSync(join(s.repo, file)));
     const before = state();
@@ -255,13 +255,13 @@ describe("remote sheets", () => {
 
   test("binding again to another spreadsheet keeps the base and lists what it sees", () => {
     const s = setup("google");
-    s.ok(googleFixture(values([["c1", "1", "not_checked", "", "", "Ada", ""]])), "sheet", "bind", "ledger.json", "--google", ID, "--name", "cites");
+    s.ok(googleFixture(values([["c1", "1", "not_checked", "", "", "reviewer-1", ""]])), "sheet", "bind", "ledger.json", "--google", ID, "--name", "cites");
     s.git("add", "-A");
     s.git("commit", "-qm", "bind");
     const state = () => [".docsync.json", ".docsync/sheet/cites.json"].map((file) => readFileSync(join(s.repo, file)));
     const before = state();
     const other = "sheetTest2";
-    const fixture = googleFixture(values([["c1", "1", "not_checked", "supported", "", "Ada", ""], ["", "1", "not_checked", "", "", "", ""]]), undefined, other);
+    const fixture = googleFixture(values([["c1", "1", "not_checked", "supported", "", "reviewer-1", ""], ["", "1", "not_checked", "", "", "", ""]]), undefined, other);
     const out = s.ok(fixture, "sheet", "bind", "ledger.json", "--google", other);
     expect(out).toContain(`this clone will use ${other} for ledger.json`);
     expect(out).toContain("The base is unchanged; sheet status says what changed since it.");
@@ -272,12 +272,12 @@ describe("remote sheets", () => {
 
   test("binding again with another backend is refused and writes nothing", () => {
     const s = setup("google");
-    s.ok(googleFixture(values([["c1", "1", "not_checked", "", "", "Ada", ""]])), "sheet", "bind", "ledger.json", "--google", ID, "--name", "cites");
+    s.ok(googleFixture(values([["c1", "1", "not_checked", "", "", "reviewer-1", ""]])), "sheet", "bind", "ledger.json", "--google", ID, "--name", "cites");
     s.git("add", "-A");
     s.git("commit", "-qm", "bind");
     const state = () => [".docsync.json", ".docsync/sheet/cites.json"].map((file) => readFileSync(join(s.repo, file)));
     const before = state();
-    const row = ["c1", "1", "not_checked", "", "", "Ada", ""];
+    const row = ["c1", "1", "not_checked", "", "", "reviewer-1", ""];
     const moved = s.run(graphFixture({ formulas: values([row]), values: values([row]) }), "sheet", "bind", "ledger.json", "--o365", "/Documents/ledger.xlsx");
     expect(moved.code).toBe(1);
     expect(moved.err).toContain("this ledger is bound to a google sheet as cites");
@@ -287,7 +287,7 @@ describe("remote sheets", () => {
 
   test("binding a remote sheet again without its snapshot is refused and writes nothing", () => {
     const s = setup("google");
-    const fixture = googleFixture(values([["c1", "1", "not_checked", "", "", "Ada", ""]]));
+    const fixture = googleFixture(values([["c1", "1", "not_checked", "", "", "reviewer-1", ""]]));
     s.ok(fixture, "sheet", "bind", "ledger.json", "--google", ID, "--name", "cites");
     s.git("add", "-A");
     s.git("commit", "-qm", "bind");
@@ -302,7 +302,7 @@ describe("remote sheets", () => {
 
   test("a snapshot from another reader is refused until binding again rebuilds the base", () => {
     const s = setup("google");
-    const fixture = googleFixture(values([["c1", "1", "not_checked", "", "", "Ada", ""]]));
+    const fixture = googleFixture(values([["c1", "1", "not_checked", "", "", "reviewer-1", ""]]));
     s.ok(fixture, "sheet", "bind", "ledger.json", "--google", ID, "--name", "cites");
     const snapshot = join(s.repo, ".docsync/sheet/cites.json");
     const old = JSON.stringify({ ...JSON.parse(readFileSync(snapshot, "utf8")), reader: 0 }, null, 2) + "\n";
@@ -350,11 +350,11 @@ describe("remote sheets", () => {
 
   test("a real Graph driveItem with live fields is read by an Office 365 bind", () => {
     const s = setup("o365");
-    const row = ["c1", "1", "not_checked", "supported", "", "Ada", ""];
+    const row = ["c1", "1", "not_checked", "supported", "", "reviewer-1", ""];
     const dir = mkdtempSync(join(tmpdir(), "docsync-live-"));
     const file = join(dir, "live.json");
     const item = {
-      createdBy: { user: { id: "u1", displayName: "Ada" } },
+      createdBy: { user: { id: "u1", displayName: "reviewer-1" } },
       createdDateTime: "2026-12-01T09:00:00Z",
       eTag: "\"e0f4b7\"",
       file: { hashes: { sha1: "E4B2F7" }, mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" },

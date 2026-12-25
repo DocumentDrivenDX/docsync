@@ -20,7 +20,7 @@ const grid = (items: RowInput[], extras: { id: string; chapter?: string; formula
     formulas: [],
   })), ...extras.map((row, index) => ({
     number: items.length + index + 2,
-    cells: { citation_id: row.id, chapter: row.chapter ?? "", status: "current", verdict: "", fix: "", reviewer: "Ada", note: "" },
+    cells: { citation_id: row.id, chapter: row.chapter ?? "", status: "current", verdict: "", fix: "", reviewer: "reviewer-1", note: "" },
     formulas: row.formula ?? [],
   }))],
 });
@@ -34,16 +34,16 @@ const base = (items: RowInput[]): Snapshot => ({
 describe("plan", () => {
   test("a push writes file-owned cells, appends a new key, and retires a missing one", () => {
     const ledgerRows = rows([
-      { citation_id: "c1", chapter: "2", status: "current", reviewer: "Ada" },
+      { citation_id: "c1", chapter: "2", status: "current", reviewer: "reviewer-1" },
       { citation_id: "c3", chapter: "9", status: "not_checked", verdict: "supported", reviewer: "Bea" },
     ]);
     const sheet = grid(
-      [{ citation_id: "c1", chapter: "1", status: "not_checked", reviewer: "Ada" }],
+      [{ citation_id: "c1", chapter: "1", status: "not_checked", reviewer: "reviewer-1" }],
       [{ id: "c9", chapter: "4" }],
     );
     const plan = planPush(ledgerRows, sheet, base([
-      { citation_id: "c1", chapter: "1", status: "not_checked", reviewer: "Ada" },
-      { citation_id: "c9", chapter: "4", status: "current", reviewer: "Ada" },
+      { citation_id: "c1", chapter: "1", status: "not_checked", reviewer: "reviewer-1" },
+      { citation_id: "c9", chapter: "4", status: "current", reviewer: "reviewer-1" },
     ]));
     expect(plan.lines.join("\n")).toContain("c1 chapter: '1' -> '2'");
     expect(plan.lines.join("\n")).toContain("c1 status: 'not_checked' -> 'current'");
@@ -52,12 +52,12 @@ describe("plan", () => {
     expect(plan.edits.some((edit) => edit.op === "append" && edit.values.reviewer === "Bea" && edit.values.verdict === "supported")).toBe(true);
     expect(plan.retired).toEqual(["c9"]);
     const next = snapshotAfterPush(ledgerRows, base([
-      { citation_id: "c1", chapter: "1", status: "not_checked", reviewer: "Ada" },
-      { citation_id: "c9", chapter: "4", status: "current", reviewer: "Ada" },
+      { citation_id: "c1", chapter: "1", status: "not_checked", reviewer: "reviewer-1" },
+      { citation_id: "c9", chapter: "4", status: "current", reviewer: "reviewer-1" },
     ]), plan);
     expect(next.file.c9).toBeUndefined();
     expect(next.sheet.c3).toMatchObject({ verdict: "supported", reviewer: "Bea" });
-    expect(next.sheet.c1).toMatchObject({ reviewer: "Ada" });
+    expect(next.sheet.c1).toMatchObject({ reviewer: "reviewer-1" });
   });
 
   test("a missing key whose sheet status changed since the base holds instead of retiring", () => {
@@ -97,7 +97,7 @@ describe("plan", () => {
 
   test("a row with no base keeps the ledger's sheet-owned cells", () => {
     const ledgerRows = rows([{ citation_id: "c1", chapter: "2", status: "current", reviewer: "" }]);
-    const sheet = grid([{ citation_id: "c1", chapter: "1", status: "not_checked", reviewer: "Ada" }]);
+    const sheet = grid([{ citation_id: "c1", chapter: "1", status: "not_checked", reviewer: "reviewer-1" }]);
     const empty: Snapshot = { version: 1, reader: 1, tab: "Citations", file: {}, sheet: {} };
     const plan = planPush(ledgerRows, sheet, empty);
     const next = snapshotAfterPush(ledgerRows, empty, plan);
@@ -128,7 +128,7 @@ describe("plan", () => {
       { citation_id: "c2", chapter: "1", status: "not_checked" },
     ]);
     const sheet = grid([
-      { citation_id: "c1", chapter: "9", status: "stale", verdict: "", fix: "cite p. 4", reviewer: "Ada" },
+      { citation_id: "c1", chapter: "9", status: "stale", verdict: "", fix: "cite p. 4", reviewer: "reviewer-1" },
       { citation_id: "c2", chapter: "1", status: "not_checked", verdict: "maybe" },
     ], [{ id: "c9" }]);
     const plan = planPull(ledgerRows, sheet);
@@ -140,7 +140,7 @@ describe("plan", () => {
     expect(text).toContain("hold c2");
     expect(text).toContain("c9 is on the sheet and not in the ledger");
     expect(plan.accepted).toEqual(["c1"]);
-    expect(plan.rows[0]).toMatchObject({ chapter: "1", status: "not_checked", verdict: "", reviewer: "Ada", label: "keep" });
+    expect(plan.rows[0]).toMatchObject({ chapter: "1", status: "not_checked", verdict: "", reviewer: "reviewer-1", label: "keep" });
     expect(plan.rows[1]?.verdict).toBe("");
   });
 
