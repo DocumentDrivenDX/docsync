@@ -1,6 +1,6 @@
 // sheet bind, status, pull and push against a real git repository and a local .xlsx.
 import { describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readZip } from "../../src/docx/zip.ts";
@@ -322,6 +322,80 @@ describe("sheet commands", () => {
     expect(pushed.code).toBe(1);
     expect(pushed.err).toContain("base snapshot");
     expect(pushed.err).toContain("missing");
+  });
+
+  test("bind refuses a ledger that differs from the committed one", () => {
+    const s = setup();
+    s.put([{ citation_id: "c1", chapter: "7", status: "not_checked" }]);
+    const refused = s.run("sheet", "bind", "ledger.json", "--xlsx", s.xlsx, "--name", "cites");
+    expect(refused.code).toBe(1);
+    expect(refused.err).toContain("commit it first");
+    expect(existsSync(join(s.repo, ".docsync/sheet"))).toBe(false);
+  });
+
+  test("bind refuses a sheet-owned cell that holds a formula", () => {
+    const s = setup([{ citation_id: "c1", chapter: "1", status: "not_checked" }]);
+    const rows = sheetRows([{ citation_id: "c1", chapter: "1", status: "not_checked" }]);
+    rows[1]![5] = { formula: "1+1", text: "2" };
+    writeFileSync(s.xlsx, workbook([{ name: "Citations", rows }]));
+    const refused = s.run("sheet", "bind", "ledger.json", "--xlsx", s.xlsx, "--name", "cites");
+    expect(refused.code).toBe(1);
+    expect(refused.err).toContain("c1 reviewer holds a formula");
+    expect(existsSync(join(s.repo, ".docsync/sheet"))).toBe(false);
+  });
+
+  test("bind refuses a verdict that is not blank, supported, partly_supported or unsupported", () => {
+    const s = setup([{ citation_id: "c1", chapter: "1", status: "not_checked" }]);
+    s.book([{ citation_id: "c1", chapter: "1", status: "not_checked", verdict: "maybe" }]);
+    const refused = s.run("sheet", "bind", "ledger.json", "--xlsx", s.xlsx, "--name", "cites");
+    expect(refused.code).toBe(1);
+    expect(refused.err).toContain("is not blank, supported, partly_supported, or unsupported");
+    expect(existsSync(join(s.repo, ".docsync/sheet"))).toBe(false);
+  });
+
+  test("push refuses when the snapshot differs from the committed one", () => {
+    const s = setup();
+    s.bind();
+    s.book([
+      { citation_id: "c1", chapter: "1", status: "not_checked", verdict: "supported", reviewer: "Ada" },
+      { citation_id: "c2", chapter: "1", status: "not_checked" },
+    ]);
+    s.ok("sheet", "pull", "ledger.json", "--write");
+    s.git("add", "ledger.json");
+    s.git("commit", "-qm", "ledger only");
+    const before = readFileSync(s.xlsx);
+    const refused = s.run("sheet", "push", "ledger.json", "--write");
+    expect(refused.code).toBe(1);
+    expect(refused.err).toContain("commit it with the ledger before pushing");
+    expect(readFileSync(s.xlsx).equals(before)).toBe(true);
+  });
+
+  test("push --write leaves a copy of the old workbook under .git/docsync-backups", () => {
+    const s = setup();
+    s.bind();
+    const original = readFileSync(s.xlsx);
+    s.put([{ citation_id: "c1", chapter: "2", status: "not_checked", reviewer: "Ada", label: "keep" }, { citation_id: "c2", chapter: "1", status: "not_checked" }]);
+    s.commit();
+    expect(existsSync(join(s.repo, ".git/docsync-backups"))).toBe(false);
+    s.ok("sheet", "push", "ledger.json", "--write");
+    const dir = join(s.repo, ".git/docsync-backups");
+    const copies = readdirSync(dir);
+    expect(copies).toHaveLength(1);
+    expect(copies[0]).toContain("Citations ledger.xlsx");
+    expect(readFileSync(join(dir, copies[0]!)).equals(original)).toBe(true);
+    expect(readFileSync(s.xlsx).equals(original)).toBe(false);
+  });
+
+  test("an xlsx binding that stores a path in .docsync.json is refused", () => {
+    const s = setup();
+    s.bind();
+    const file = join(s.repo, ".docsync.json");
+    const stored = JSON.parse(readFileSync(file, "utf8")) as { bindings: Record<string, unknown>[] };
+    stored.bindings[0]!.target = s.xlsx;
+    writeFileSync(file, JSON.stringify(stored));
+    const refused = s.run("sheet", "status", "ledger.json");
+    expect(refused.code).toBe(1);
+    expect(refused.err).toContain("an xlsx binding must not store a path");
   });
 
   test("the docs status command refuses a sheet-bound ledger and points to sheet status", () => {
