@@ -173,12 +173,12 @@ describe("sheet commands", () => {
     s.bind();
     s.put([
       { citation_id: "c1", chapter: "1", status: "not_checked" },
-      { citation_id: "c3", chapter: "4", status: "not_checked", verdict: "supported", reviewer: "Bea" },
+      { citation_id: "c3", chapter: "4", status: "not_checked", verdict: "supported", reviewer: "reviewer-2" },
     ]);
     s.commit();
     expect(s.ok("sheet", "push", "ledger.json", "--write")).toContain("append c3");
     const added = readXlsx(readFileSync(s.xlsx), "Citations").rows.find((row) => row.cells.citation_id === "c3");
-    expect(added?.cells).toMatchObject({ chapter: "4", verdict: "supported", reviewer: "Bea" });
+    expect(added?.cells).toMatchObject({ chapter: "4", verdict: "supported", reviewer: "reviewer-2" });
   });
 
   test("a blank verdict is stored, and a damaged workbook writes nothing", () => {

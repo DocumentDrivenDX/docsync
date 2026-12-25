@@ -35,7 +35,7 @@ describe("plan", () => {
   test("a push writes file-owned cells, appends a new key, and retires a missing one", () => {
     const ledgerRows = rows([
       { citation_id: "c1", chapter: "2", status: "current", reviewer: "reviewer-1" },
-      { citation_id: "c3", chapter: "9", status: "not_checked", verdict: "supported", reviewer: "Bea" },
+      { citation_id: "c3", chapter: "9", status: "not_checked", verdict: "supported", reviewer: "reviewer-2" },
     ]);
     const sheet = grid(
       [{ citation_id: "c1", chapter: "1", status: "not_checked", reviewer: "reviewer-1" }],
@@ -49,14 +49,14 @@ describe("plan", () => {
     expect(plan.lines.join("\n")).toContain("c1 status: 'not_checked' -> 'current'");
     expect(plan.lines.join("\n")).toContain("append c3");
     expect(plan.lines.join("\n")).toContain("c9 status: 'current' -> 'retired'");
-    expect(plan.edits.some((edit) => edit.op === "append" && edit.values.reviewer === "Bea" && edit.values.verdict === "supported")).toBe(true);
+    expect(plan.edits.some((edit) => edit.op === "append" && edit.values.reviewer === "reviewer-2" && edit.values.verdict === "supported")).toBe(true);
     expect(plan.retired).toEqual(["c9"]);
     const next = snapshotAfterPush(ledgerRows, base([
       { citation_id: "c1", chapter: "1", status: "not_checked", reviewer: "reviewer-1" },
       { citation_id: "c9", chapter: "4", status: "current", reviewer: "reviewer-1" },
     ]), plan);
     expect(next.file.c9).toBeUndefined();
-    expect(next.sheet.c3).toMatchObject({ verdict: "supported", reviewer: "Bea" });
+    expect(next.sheet.c3).toMatchObject({ verdict: "supported", reviewer: "reviewer-2" });
     expect(next.sheet.c1).toMatchObject({ reviewer: "reviewer-1" });
   });
 

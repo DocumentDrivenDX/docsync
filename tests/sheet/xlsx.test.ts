@@ -92,7 +92,7 @@ describe("xlsx", () => {
     }]);
     const next = patchXlsx(bytes, "Citations", [{
       op: "append",
-      values: { citation_id: "c2", chapter: "3", status: "current", verdict: "supported", fix: "", reviewer: "Bea", note: "" },
+      values: { citation_id: "c2", chapter: "3", status: "current", verdict: "supported", fix: "", reviewer: "reviewer-2", note: "" },
     }]);
     const grid = readXlsx(next, "Citations");
     expect(grid.rows.map((row) => row.cells.citation_id)).toEqual(["c1", "c2"]);
