@@ -1,5 +1,3 @@
-// Ways text was lost or damaged in an earlier draft, found in review before the
-// first release, and a randomized check that neither side's words go missing.
 import { describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -301,8 +299,6 @@ describe("repository safety", () => {
   });
 });
 
-// Random Word-side edits beside a git-side edit, over several rounds. Whatever
-// is refused, neither side may lose, repeat or take back the other's words.
 test("random edits on both sides never lose or double a block", () => {
   let seed = 1;
   const next = (n: number) => (seed = (seed * 48271) % 2147483647) % n;

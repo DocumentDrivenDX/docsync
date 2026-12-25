@@ -1,4 +1,3 @@
-// Reading and patching an .xlsx as OOXML. Untouched parts stay byte for byte.
 import { describe, expect, test } from "bun:test";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

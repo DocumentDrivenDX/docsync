@@ -1,6 +1,3 @@
-// The tests of HELIX's draftsync (tools/draftsync/tests/test_draftsync.py at commit
-// 431c886), ported under their own names. "docsync:" marks an expectation that
-// differs by design (docs/design.md). NOT_PORTED lists the rest, with reasons.
 import { describe, expect, test } from "bun:test";
 import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -59,7 +56,6 @@ const SENTENCE =
 
 const ap = (text: string, ...ops: Op[]) => applyText(text, ops);
 const blocksOf = (text: string) => parse(splitFrontMatter(text)[1]);
-/** Python's str.replace, which changes every match; the text must hold one, so a typo cannot pass silently. */
 function sub(text: string, from: string, to: string): string {
   if (!text.includes(from)) throw new Error(`test text lacks ${from}`);
   return text.replaceAll(from, () => to);
@@ -133,7 +129,6 @@ describe("parsing and patching", () => {
     expect(ap(DOC, { op: "delete", block: 1 })).toContain("# Title\n\n| a | b |");
   });
 
-  // docsync: the corpus is the Markdown in this repository, HELIX's document among it.
   const root = join(import.meta.dir, "..");
   const corpus = ["README.md", "docs", "skills", "tests/fixtures"].flatMap((entry) =>
     entry.endsWith(".md")
@@ -175,7 +170,6 @@ describe("parsing and patching", () => {
   });
 });
 
-// ---- a repository to run the command line in ----------------------------------
 
 const CLI = join(import.meta.dir, "..", "src", "cli.ts");
 
@@ -292,7 +286,6 @@ describe("command line", () => {
     expect(JSON.parse(result.out).ops.length).toBeGreaterThan(0);
   });
 
-  // docsync: HELIX's generated-table check is a guard program the caller names.
   const guarded = () => {
     const r = repository();
     r.put("PP.md", PP);
@@ -389,7 +382,6 @@ describe("binding", () => {
     expect(r.status().fileChangedSinceBase).toBe(false);
   });
 
-  // docsync: the record is in the binding, not in front matter.
   test("test_the_record_follows_authoring_home", () => {
     expect(bound("", "doc").status().record).toBe("doc");
   });
@@ -475,7 +467,6 @@ describe("binding", () => {
     expect(bind().err).toContain("commit it first");
     r.commit("x");
     expect(bind().code).toBe(0);
-    // docsync: the binding file is JSON, and a revision stays the string it was given as.
     const numeric = { version: 1, bindings: [{ path: "d.md", tool: "claude-docs", origin: "u", syncedRev: 10, baseSha256: "0", record: "git" }] };
     for (const bad of ["{", '{"version":1,"bindings":[{"tool":"x"}]}', JSON.stringify(numeric), "null"]) {
       r.put(".docsync.json", bad);
@@ -512,7 +503,6 @@ describe("doc reads to edits, on HELIX's recorded reads", () => {
     expect(all).toContainEqual({ op: "insert", after: 20, kind: "row", cells: ["TA-002", "Technology assessment", "draft", "Objections"] });
     expect(all).toContainEqual({ op: "insert", after: 16, kind: "paragraph", text: "A new paragraph about **scope** and `code` between the sections." });
     expect(all).toContainEqual({ op: "replace", block: 25, text: "Nested item b (edited)" });
-    // docsync: an underscore inside a word is not escaped.
     expect(all.find((o) => "block" in o && o.block === 22)).toMatchObject({
       text: "Configure `app.yaml` and see [the guide](https://example.com/guide) and [[tech-spike]] for pg_cron configuration.",
     });
@@ -670,7 +660,6 @@ describe("regressions from draftsync's reviews", () => {
 
   test("test_literal_markdown_in_the_doc_is_escaped_and_code_is_not", () => {
     const paragraph = parseXml("<paragraph><text>A *lit* _x_ &lt;b&gt; pg_cron </text><text><code>a_b</code></text></paragraph>");
-    // docsync: the underscore inside pg_cron starts no emphasis and is left alone.
     expect(runsToMarkdown(paragraph)).toBe("A \\*lit\\* \\_x\\_ \\<b> pg_cron `a_b`");
   });
 
@@ -701,7 +690,6 @@ describe("regressions from draftsync's reviews", () => {
   });
 });
 
-/** A repeatable random source, so a failing case can be run again. */
 function random(seed: number) {
   const next = () => {
     seed = (seed + 0x6d2b79f5) | 0;
@@ -831,9 +819,7 @@ describe("three-way merge", () => {
   });
 });
 
-// ---- git -> draft ---------------------------------------------------------------
 
-/** A doc of plain paragraphs; ids as a read prints them, the first in full. */
 const draft = (paragraphs: string[]) =>
   "<doc node='n' rev='1'>" +
   paragraphs.map((t, i) => `<paragraph id='${i ? "" : "s"}.${i * 10}'><text id='.${i * 10 + 1}'>${t}</text></paragraph>`).join("") +
@@ -928,7 +914,6 @@ describe("write-back", () => {
     expect(other.report.join()).toContain("resolved for doc");
   });
 
-  /** Apply replacements to plain paragraphs, counting `nth` over the whole doc. */
   function simulate(ops: AnyOp[], blocks: string[]): string[] {
     const out = [...blocks];
     for (const op of ops) {
@@ -1012,7 +997,6 @@ describe("write-back", () => {
     const now = draft(["Alpha one two.", "Beta three FOUR.", "Gamma five six."]);
     const out = sync("Alpha one two.\n\nBeta three four.\n\nGamma five six.\n",
       "Beta three four.\n\nGamma five six.\n\nDelta seven eight nine.\n", xml, now);
-    // The doc's own edit of "four" is kept and named.
     expect(out.report.length).toBe(1);
     expect(out.report[0]).toContain("differs from the file");
     expect(out.ops.map((o) => o.op)).toEqual(["delete", "insert"]);
@@ -1040,7 +1024,6 @@ describe("write-back", () => {
     expect(out.report.length).toBeGreaterThan(0);
     const scope = "<doc node='n' rev='1'><paragraph id='s.0' heading='1'><text id='.1'>Scope</text></paragraph><paragraph id='.2'><text id='.3'>Body here.</text></paragraph></doc>";
     out = sync("# Scope\n\nBody here.\n", "# Goals\n\nNew para.\n\nBody here.\n", scope, scope);
-    // The new blocks go before the first block that stays, so the old heading may go.
     expect(out.report).toEqual([]);
     expect(out.ops.filter((o) => o.op === "insert").map((o) => o.side)).toEqual(["before"]);
   });

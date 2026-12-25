@@ -1,5 +1,3 @@
-// Small .xlsx files for tests. Cells are OOXML, written with the same ZIP writer
-// the Word side uses. No spreadsheet library.
 import { newEntry, writeZip } from "../../src/docx/zip.ts";
 import { escapeXml } from "../../src/docx/xml.ts";
 import { columnLetters } from "../../src/sheet/grid.ts";
@@ -16,12 +14,10 @@ export type Cell =
 export interface SheetSpec {
   name: string;
   rows: Cell[][];
-  /** XML inserted after sheetData, so a patch has to leave it standing. */
   tail?: string;
 }
 
 export interface WorkbookOptions {
-  /** Relationship targets start with /xl/… instead of a relative path. */
   absolute?: boolean;
   strict?: boolean;
   macros?: boolean;
@@ -130,7 +126,6 @@ export function workbook(sheets: SheetSpec[], options: WorkbookOptions = {}): Bu
   return writeZip(Object.entries(parts).map(([name, text]) => newEntry(name, text)));
 }
 
-/** A ledger column set small enough for tests and shaped like the citation ledger. */
 export const COLUMNS = [
   { id: "citation_id", owner: "file", key: true },
   { id: "chapter", owner: "file" },
@@ -149,7 +144,6 @@ export interface RowInput {
   fix?: string;
   reviewer?: string;
   note?: string;
-  /** An extra string kept on the row and never named by a column. */
   label?: string;
 }
 
@@ -169,7 +163,6 @@ export function ledger(rows: RowInput[]): string {
   return JSON.stringify({ schema: "docsync.sheet/1", columns, rows: body }, null, 2) + "\n";
 }
 
-/** Header row plus data rows. `scratch` is a column the ledger does not name. */
 export function sheetRows(rows: RowInput[], scratch = "keep-me"): Cell[][] {
   const header = [...COLUMNS.map((column) => column.id), "scratch"];
   const body = rows.map((row) => [...COLUMNS.map((column) => (row[column.id] ?? "") as string), scratch]);

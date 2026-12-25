@@ -1,4 +1,3 @@
-// Parsing, patching, merging and markers. The first group ports draftsync's tests.
 import { describe, expect, test } from "bun:test";
 import { escapeFootnotes, hasFormatting, literal } from "../src/markers.ts";
 import { applyText, parse, patchWords, prepare, Refused, splitFrontMatter, type Op } from "../src/markdown.ts";

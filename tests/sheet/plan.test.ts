@@ -1,4 +1,3 @@
-// Which cells move. Nothing here writes.
 import { describe, expect, test } from "bun:test";
 import { parseLedger } from "../../src/sheet/ledger.ts";
 import { planPull, planPush, snapshotAfterPush } from "../../src/sheet/plan.ts";
