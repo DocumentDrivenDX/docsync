@@ -150,6 +150,15 @@ The one open pull request is #6, a draft that another session owns.
   is 10 commits behind. Its reviewer approved it, with follow-ups: a Word
   `--since` test with a real change, and the Atlas `base_sha256` meaning. It
   belongs to another session and is untouched here.
+- S4a. External request D1 (Atlas authoring requests, Atlas main): sync a
+  bound document to an MCP proposal file, with bytes in and `{old, new}` edits
+  out, and docsync offline. Draft PR #6 implements steps 1–3: `--onto` for the
+  bytes, `edits` built so that each `old` occurs exactly once, and
+  `base_sha256` sent as `expect_sha256`. D1's acceptance also says "the mode
+  needs no working tree and no git". PR #6 still applies the round to the
+  working tree's file and reads the binding, base and snapshot from the
+  repository, so that line is not met. D1 is off Atlas's critical path
+  (slice M6).
 - S5. Fifteen remote branches are fully merged or squash-merged and can be
   deleted. That is for the owner to do; none of them are this session's.
 - S6. Main has ten merged fixes (#7–#16) since v0.2.0 and no release. When to
@@ -176,6 +185,7 @@ request. Model is the model suggested for the builder.
 | 12 | `push --guard` on Word is a usage error | C3 | CLI test | XS | Sonnet | #6 | `src/cli.ts`, `src/docx/cli.ts` | After #6 |
 | 13 | `SKILL.md` `argument-hint`, plus `blocks` and `--connector` | D5 | Read | XS | Sonnet | 2, #6 | `skills/docsync/SKILL.md` | After 2 and #6 |
 | 13a | `apply` rejects a bad `--prefer` before any other work | C5 | CLI test: exit 2 on an unchanged file | XS | Sonnet | 5 (same test file) | `src/cli.ts`, `tests/claude-docs.test.ts` | After 5 and #6 (`src/cli.ts`) |
+| 13b | D1: land PR #6 (its owner rebases it onto main), then close D1's no-working-tree, no-git line: take the binding state and base as input files beside `--onto` | S4a | D1 acceptance: no edits gives `edits: []`; one changed paragraph changes only that paragraph; runs outside a git repository | M | Opus | #6 merged; Q7 | `src/proposal.ts`, `src/cli.ts`, `src/binding.ts`, `docs/proposal.md`, `tests/proposal.test.ts` | Blocked on #6 and Q7 |
 | 14 | Add PR CI that runs `dev.sh check` and the comment lint | S1 | A green run on its own PR | S | Sonnet | Q1 | `.github/workflows/ci.yml` | Owner decision |
 | 15 | Add the HELIX backfill: vision, PRD, ADRs for the standing decisions, a test plan, `.helix.yml` | G1–G4 | HELIX validate | M | Opus | Q2 | `docs/helix/**`, `.helix.yml` | Owner decision |
 | 16 | Pin bumps: Bun 1.5.0 with new digests, the `create-github-app-token` SHA; keep TypeScript at 5.x | S3 | Check is green; `plugin-check` | S | Sonnet | Q4 | `package.json`, `bun.lock`, `scripts/docsync.sh`, `scripts/dev.sh`, `SKILL.md`, `publish.yml` | Owner decision |
@@ -203,3 +213,12 @@ request. Model is the model suggested for the builder.
   development script is not published, then cut 0.3.0.
 - Q6. The fifteen merged remote branches: should they be deleted?
   Recommendation: yes; none holds unmerged work.
+- Q7. Atlas request D1 asks for a proposal mode that "needs no working tree
+  and no git". Draft PR #6 delivers D1 but still reads the binding and base
+  from the repository. Should D1 be accepted with the repository as the home
+  of binding state, or should a later slice make the mode run without git?
+  Recommendation: merge #6 as the D1 delivery once its owner rebases it, and
+  agree with Atlas that the binding state stays in a checkout. Without git,
+  the round has no base to merge from unless the caller supplies one, which
+  adds a second state format. Revisit only if Atlas M6 runs agents with no
+  checkout at all.
