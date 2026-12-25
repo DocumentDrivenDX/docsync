@@ -623,6 +623,129 @@ describe("remote sheets", () => {
       .toThrow(/An earlier batch was sent/);
   });
 
+  test("sheet status on a Google Sheet says whether the sheet changed since the base", () => {
+    const s = setup("google");
+    const row = ["c1", "1", "not_checked", "", "", "reviewer-1", ""];
+    const fixture = googleFixture(values([row]));
+    s.ok(fixture, "sheet", "bind", "ledger.json", "--google", ID, "--name", "cites");
+    s.git("add", "-A");
+    s.git("commit", "-qm", "bind");
+    const same = JSON.parse(s.ok(fixture, "sheet", "status", "ledger.json"));
+    expect(same).toEqual({
+      path: "ledger.json", bound: true, tool: "sheet", backend: "google", name: "cites", tab: "Citations",
+      fileChangedSinceBase: false, sheetChangedSinceBase: false,
+      notes: ["the Google Sheet is a hosted copy; anyone it is shared with can read it"],
+    });
+    const changed = JSON.parse(s.ok(googleFixture(values([["c1", "1", "not_checked", "supported", "", "reviewer-1", ""]])), "sheet", "status", "ledger.json"));
+    expect(changed.fileChangedSinceBase).toBe(false);
+    expect(changed.sheetChangedSinceBase).toBe(true);
+    expect(changed.problem).toBeUndefined();
+    expect(s.git("status", "--porcelain")).toBe("");
+    expect(existsSync(s.log)).toBe(false);
+  });
+
+  test("sheet status on an Office 365 workbook says whether the sheet changed since the base", () => {
+    const s = setup("o365");
+    const row = ["c1", "1", "not_checked", "", "", "reviewer-1", ""];
+    const fixture = graphFixture({ formulas: values([row]), values: values([row]) });
+    s.ok(fixture, "sheet", "bind", "ledger.json", "--o365", "/Documents/ledger.xlsx", "--name", "cites");
+    s.git("add", "-A");
+    s.git("commit", "-qm", "bind");
+    const same = JSON.parse(s.ok(fixture, "sheet", "status", "ledger.json"));
+    expect(same).toMatchObject({
+      path: "ledger.json", bound: true, tool: "sheet", backend: "o365", name: "cites", tab: "Citations",
+      fileChangedSinceBase: false, sheetChangedSinceBase: false,
+    });
+    expect(same.problem).toBeUndefined();
+    expect(same.notes.join("\n")).toContain("hosted copy");
+    const edited = ["c1", "1", "not_checked", "", "", "reviewer-1", "checked the page"];
+    const changed = JSON.parse(s.ok(graphFixture({ formulas: values([edited]), values: values([edited]) }), "sheet", "status", "ledger.json"));
+    expect(changed.fileChangedSinceBase).toBe(false);
+    expect(changed.sheetChangedSinceBase).toBe(true);
+    expect(changed.problem).toBeUndefined();
+    expect(s.git("status", "--porcelain")).toBe("");
+    expect(existsSync(s.log)).toBe(false);
+  });
+
+  test("a Google batch that fails refuses the push and leaves the base and the ledger alone", () => {
+    const s = setup("google");
+    const row = ["c1", "1", "not_checked", "", "", "reviewer-1", ""];
+    s.ok(googleFixture(values([row])), "sheet", "bind", "ledger.json", "--google", ID, "--name", "cites");
+    s.git("add", "-A");
+    s.git("commit", "-qm", "bind");
+    writeFileSync(join(s.repo, "ledger.json"), readFileSync(join(s.repo, "ledger.json"), "utf8").replace('"chapter": "1"', '"chapter": "2"'));
+    s.git("add", "-A");
+    s.git("commit", "-qm", "chapter");
+    const dir = mkdtempSync(join(tmpdir(), "docsync-fixture-"));
+    const fixture = join(dir, "google.json");
+    const table = JSON.parse(readFileSync(googleFixture(values([row])), "utf8"));
+    table[`POST ${GOOGLE}/${ID}/values:batchUpdate`] = { status: 500, json: { error: { code: 500 } } };
+    writeFileSync(fixture, JSON.stringify(table));
+    const state = () => [".docsync.json", ".docsync/sheet/cites.json", "ledger.json"].map((file) => readFileSync(join(s.repo, file)));
+    const before = state();
+    const refused = s.run(fixture, "sheet", "push", "ledger.json", "--write");
+    expect(refused.code).toBe(1);
+    expect(refused.err).toContain("the sheet service replied 500; nothing was written");
+    expect(refused.out).not.toContain("updated the base");
+    expect(state()).toEqual(before);
+    expect(s.git("status", "--porcelain")).toBe("");
+  });
+
+  test("a later Google batch that fails after 500 rows were sent says so and leaves the base and the ledger alone", () => {
+    const s = setup("google");
+    const count = 501;
+    const ids = Array.from({ length: count }, (_, i) => `c${i + 1}`);
+    writeFileSync(join(s.repo, "ledger.json"), ledger(ids.map((id) => ({ citation_id: id, chapter: "1", status: "not_checked" }))));
+    s.git("add", "-A");
+    s.git("commit", "-qm", "rows");
+    const replies = join(s.root, "replies");
+    mkdirSync(replies);
+    writeFileSync(join(replies, "tabs.json"), JSON.stringify({ sheets: [{ properties: { title: "Citations" } }] }));
+    writeFileSync(join(replies, "values.json"), JSON.stringify({
+      range: `Citations!A1:G${count + 1}`, majorDimension: "ROWS",
+      values: values(ids.map((id) => [id, "1", "not_checked", "", "", "", ""])),
+    }));
+    writeFileSync(join(replies, "update.json"), JSON.stringify({
+      spreadsheetId: ID, totalUpdatedRows: 500, totalUpdatedColumns: 1, totalUpdatedCells: 500, totalUpdatedSheets: 1,
+      responses: Array.from({ length: 500 }, (_, i) => ({
+        spreadsheetId: ID, updatedRange: `'Citations'!B${i + 2}`, updatedRows: 1, updatedColumns: 1, updatedCells: 1,
+      })),
+    }));
+    const posts = join(s.root, "posts");
+    writeFileSync(join(s.root, "bin", "curl"), [
+      "#!/bin/sh",
+      'for a; do cfg="$a"; done',
+      `method=$(sed -n 's/^request = "\\(.*\\)"$/\\1/p' "$cfg")`,
+      `url=$(sed -n 's/^url = "\\(.*\\)"$/\\1/p' "$cfg")`,
+      `out=$(sed -n 's/^output = "\\(.*\\)"$/\\1/p' "$cfg")`,
+      'case "$method $url" in',
+      `  "GET ${GOOGLE}/${ID}?fields=sheets.properties.title") cat "${replies}/tabs.json" > "$out"; printf 200 ;;`,
+      `  "GET ${GOOGLE}/${ID}/values/"*) cat "${replies}/values.json" > "$out"; printf 200 ;;`,
+      `  "POST ${GOOGLE}/${ID}/values:batchUpdate")`,
+      `    echo post >> "${posts}"`,
+      `    if [ "$(wc -l < "${posts}")" -eq 1 ]; then cat "${replies}/update.json" > "$out"; printf 200; else printf '{}' > "$out"; printf 503; fi ;;`,
+      '  *) exit 7 ;;',
+      "esac",
+      "exit 0",
+      "",
+    ].join("\n"), { mode: 0o755 });
+    s.ok("", "sheet", "bind", "ledger.json", "--google", ID, "--name", "cites");
+    s.git("add", "-A");
+    s.git("commit", "-qm", "bind");
+    writeFileSync(join(s.repo, "ledger.json"), readFileSync(join(s.repo, "ledger.json"), "utf8").replaceAll('"chapter": "1"', '"chapter": "2"'));
+    s.git("add", "-A");
+    s.git("commit", "-qm", "chapter");
+    const state = () => [".docsync.json", ".docsync/sheet/cites.json", "ledger.json"].map((file) => readFileSync(join(s.repo, file)));
+    const before = state();
+    const refused = s.run("", "sheet", "push", "ledger.json", "--write");
+    expect(refused.code).toBe(1);
+    expect(refused.err).toContain("the sheet service replied 503. An earlier batch was sent; the ledger was not changed. Look at the sheet before running this again.");
+    expect(refused.err).not.toContain("nothing was written");
+    expect(readFileSync(posts, "utf8").trim().split("\n")).toHaveLength(2);
+    expect(state()).toEqual(before);
+    expect(s.git("status", "--porcelain")).toBe("");
+  });
+
   test("a live request never puts the token in curl's arguments, and its config file is private", () => {
     const s = setup("google");
     const seen = join(s.root, "seen");
