@@ -4,8 +4,9 @@ import { describe, expect, test } from "bun:test";
 import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Doc, docOps, editsFromRead, readDoc } from "../src/claude-docs.ts";
+import { Doc, docOps, editsFromRead, readDoc, runsToMarkdown } from "../src/claude-docs.ts";
 import { applyText, parse, prepare, Refused } from "../src/markdown.ts";
+import { parseXml } from "../src/xml.ts";
 import { ledger, sheetRows, workbook } from "./sheet/make.ts";
 
 const fixture = (name: string) => readFileSync(join(import.meta.dir, "fixtures", name), "utf8");
@@ -58,6 +59,18 @@ describe("doc to file", () => {
       { op: "insert", after: 3, kind: "blockquote", paragraphs: ["Fresh."] },
     ]);
     expect(applyText(CHAPTER, added.ops)).toContain("> No other hand may touch it.\n>\n> Third.\n{.quote}\n\n> Fresh.\n\n[The keepers");
+  });
+});
+
+describe("runs as the doc returns them", () => {
+  test("one marked phrase split into neighbouring runs reads as one", () => {
+    const split = parseXml("<paragraph><text><bold>Intro </bold></text><text><bold>graph</bold></text></paragraph>");
+    expect(runsToMarkdown(split)).toBe("**Intro graph**");
+  });
+
+  test("a marker split across two plain runs is read as a marker and not escaped", () => {
+    const split = parseXml('<paragraph><text>Claim {.claim ids="c*</text><text>1"}</text></paragraph>');
+    expect(runsToMarkdown(split)).toBe('Claim {.claim ids="c*1"}');
   });
 });
 

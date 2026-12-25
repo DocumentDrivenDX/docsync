@@ -1,3 +1,4 @@
+// https://docs.python.org/3/library/difflib.html#difflib.SequenceMatcher without autojunk, so merges match draftsync's.
 export type Tag = "equal" | "replace" | "delete" | "insert";
 export type Opcode = [Tag, number, number, number, number];
 

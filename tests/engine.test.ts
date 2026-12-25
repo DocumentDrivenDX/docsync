@@ -2,6 +2,7 @@
 import { describe, expect, test } from "bun:test";
 import { escapeFootnotes, hasFormatting, literal } from "../src/markers.ts";
 import { applyText, parse, patchWords, prepare, Refused, splitFrontMatter, type Op } from "../src/markdown.ts";
+import { opcodes } from "../src/difflib.ts";
 import { Conflicted, merge3 } from "../src/merge.ts";
 import { parseXml, XmlError } from "../src/xml.ts";
 
@@ -226,4 +227,9 @@ describe("XML", () => {
   test("still decodes a predefined entity", () => {
     expect(parseXml("<a>&amp;</a>")).toEqual({ tag: "a", attrs: {}, children: ["&"] });
   });
+});
+
+test("the matcher does not junk popular words, as SequenceMatcher with autojunk off does not", () => {
+  const many = Array<string>(300).fill("the");
+  expect(opcodes(many, many)).toEqual([["equal", 0, 300, 0, 300]]);
 });
