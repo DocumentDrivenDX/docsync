@@ -1,9 +1,6 @@
-// One block's text as characters with their formatting, and the two ways between
-// that and Markdown. Markers stay literal text.
 import { literal, markerSpans } from "../markers.ts";
 
 export interface Atom {
-  /** One character, or "" for a footnote reference. */
   c: string;
   b: boolean;
   i: boolean;
@@ -16,12 +13,6 @@ const delimiter = (x: Atom) => (x.b ? "**" : "") + (x.i ? "*" : "");
 const shown = (atoms: Atom[]) =>
   atoms.map((a) => (/^\s$/.test(a.c) ? " " : `${a.fn ?? a.c}${+a.b}${+a.i}`)).join("\u0000");
 
-/**
- * Markdown for characters with their formatting. Italics are written `*…*`, or
- * `_…_` where asterisks beside each other would be read another way. Where
- * Markdown cannot say the formatting, the text is written without it and
- * `unsaid` is called.
- */
 export function render(atoms: Atom[], unsaid?: () => void): string {
   const first = write(atoms, "*");
   if (!atoms.some((a) => a.b || a.i)) return first;
@@ -34,7 +25,6 @@ export function render(atoms: Atom[], unsaid?: () => void): string {
 }
 
 function write(atoms: Atom[], italic: "*" | "_"): string {
-  // Formatting on a space shows nothing, so it takes its neighbours' common formatting.
   const list = atoms.map((a) => ({ ...a }));
   for (let k = 0; k < list.length; k++) {
     if (!/^\s$/.test(list[k]!.c)) continue;
@@ -45,7 +35,6 @@ function write(atoms: Atom[], italic: "*" | "_"): string {
     list[k]!.b = Boolean(atoms[lo]?.b && atoms[hi]?.b);
     list[k]!.i = Boolean(atoms[lo]?.i && atoms[hi]?.i);
   }
-  // Escaping looks at the whole plain text, so that markers are seen whole.
   const plain = list.map((a) => (a.fn === undefined ? a.c : "\u0000")).join("");
   const escaped = escapeEach(plain);
   let out = "";
@@ -55,7 +44,6 @@ function write(atoms: Atom[], italic: "*" | "_"): string {
     while (open.length > n) out += open.pop()!;
   };
   list.forEach((a, k) => {
-    // The formatting that lasts longer opens first, so that it need not be reopened.
     const lasts = (key: "b" | "i") => {
       let n = k;
       while (n < list.length && list[n]![key] && list[n]!.href === a.href) n++;
@@ -74,7 +62,6 @@ function write(atoms: Atom[], italic: "*" | "_"): string {
     let keep = 0;
     while (keep < open.length && want.includes(open[keep]!)) keep++;
     closeTo(keep);
-    // A delimiter never opens just before a space.
     if (!/^\s$/.test(a.c)) for (const d of want) if (!open.includes(d)) out += (open.push(d), d);
     out += a.fn === undefined ? escaped[k]! : `[^${a.fn}]`;
   });
@@ -83,7 +70,6 @@ function write(atoms: Atom[], italic: "*" | "_"): string {
   return out;
 }
 
-/** `literal` of the whole text, cut back into one piece per character. */
 function escapeEach(plain: string): string[] {
   const whole = literal(plain);
   const out: string[] = [];
@@ -106,7 +92,6 @@ interface Piece {
   run?: { ch: "*" | "_"; length: number; whole: number; opens: boolean; closes: boolean };
 }
 
-/** The characters and formatting that Markdown text means. UTF-16 units, one atom each. */
 export function parseInline(md: string): Atom[] {
   const markers = markerSpans(md);
   const pieces: Piece[] = [];
@@ -150,7 +135,6 @@ export function parseInline(md: string): Atom[] {
       at++;
     }
   }
-  // Pair delimiter runs, innermost first.
   const marks = new Map<number, { b: number; i: number }>();
   const mark = (k: number) => marks.get(k) ?? (marks.set(k, { b: 0, i: 0 }), marks.get(k)!);
   const stack: { at: number; ch: string; left: number; whole: number; closes: boolean }[] = [];
@@ -160,7 +144,6 @@ export function parseInline(md: string): Atom[] {
     if (run.closes) {
       while (run.length) {
         let j = stack.length - 1;
-        // CommonMark's rule of three keeps `**a*b***` nesting as written.
         const refused = (o: (typeof stack)[number]) =>
           (run.opens || o.closes) && (o.whole + run.whole) % 3 === 0 && !(o.whole % 3 === 0 && run.whole % 3 === 0);
         while (j >= 0 && (stack[j]!.ch !== run.ch || refused(stack[j]!))) j--;
@@ -190,7 +173,6 @@ export function parseInline(md: string): Atom[] {
       depth.b += m.b;
       depth.i += m.i;
     }
-    // Delimiters that paired with nothing are text.
     const left = unused.get(k) ?? (p.run!.opens ? 0 : p.run!.length);
     for (let n = 0; n < left; n++) atoms.push({ c: p.run!.ch, b: depth.b > 0, i: depth.i > 0 });
     if (m && !(m.b < 0 || m.i < 0)) {
@@ -201,11 +183,9 @@ export function parseInline(md: string): Atom[] {
   return atoms;
 }
 
-/** The words a block shows, without formatting. */
 export const visible = (md: string) =>
   parseInline(md).map((a) => (a.fn === undefined ? a.c : `[^${a.fn}]`)).join("").replace(/\s+/g, " ").trim();
 
-/** Words, formatting and link targets in one comparable string. Spacing is alike. */
 export function canon(md: string): string {
   let out = "";
   let last = "";

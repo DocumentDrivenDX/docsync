@@ -1,12 +1,9 @@
-// An XML reader that keeps where everything was, so that a part can be patched by
-// replacing ranges of its text. No document types, so no entity expansion.
 import { XmlError } from "../xml.ts";
 
 export interface Node {
   name: string;
   attrs: Record<string, string>;
   children: (Node | string)[];
-  /** Offsets of `<`, of the first content, of the closing tag, and past the element. */
   start: number;
   inner: number;
   close: number;
@@ -29,7 +26,6 @@ export function decode(text: string): string {
 
 export const escapeXml = (text: string) =>
   text
-    // Characters XML 1.0 cannot hold.
     .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f￾￿]/g, "")
     .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
@@ -93,7 +89,6 @@ export interface Splice {
 }
 
 export function splice(source: string, edits: Splice[]): string {
-  // Last first; two insertions at one place keep the order they were given.
   const ordered = edits.map((e, i) => ({ e, i })).sort((x, y) => y.e.start - x.e.start || y.e.end - x.e.end || y.i - x.i);
   let out = source;
   let limit = Infinity;

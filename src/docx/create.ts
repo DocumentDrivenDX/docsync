@@ -1,4 +1,3 @@
-// A first .docx from a Markdown file, and Markdown from a .docx that has none.
 import { Refused, parse, splitFrontMatter } from "../markdown.ts";
 import { type Atom, parseInline } from "./inline.ts";
 import { FIXED_STYLE, type Unit, type Word } from "./read.ts";
@@ -37,7 +36,6 @@ function numbering(ordered: number): string {
   return `${HEAD}<w:numbering ${W}><w:abstractNum w:abstractNumId="0">${levels(() => "bullet", () => "•")}</w:abstractNum><w:abstractNum w:abstractNumId="1">${levels(() => "decimal", (k) => `%${k + 1}.`)}</w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num>${nums.join("")}</w:numbering>`;
 }
 
-/** The bytes of a new .docx saying what the Markdown file says. */
 export function createDocx(markdown: string): Buffer {
   const body = splitFrontMatter(markdown)[1];
   const { lines, blocks } = parse(body);
@@ -56,7 +54,6 @@ export function createDocx(markdown: string): Buffer {
       if (fn !== undefined) {
         k++;
         if (inNote || !notes.has(fn) || noteIds.has(fn)) {
-          // A reference with no note of its own stays as typed.
           if (!inNote && noteIds.has(fn)) throw new Refused(`the footnote [^${fn}] is referred to twice, which Word cannot hold`);
           out += runs([...`[^${fn}]`].map((c) => ({ c, b: false, i: false })));
           continue;
@@ -87,9 +84,7 @@ export function createDocx(markdown: string): Buffer {
     const u = byBlock.get(n);
     if (!(u?.kind === "item" && u.ordered)) numberedList = undefined;
     if (!u) {
-      // An HTML comment is a private note.
       if (lines[b.start]!.trimStart().startsWith("<!--")) continue;
-      // Code, HTML and the like: shown as written, and not synced.
       for (const line of lines.slice(b.start, b.end))
         out.push(paragraph(`<w:r>${textElement(line)}</w:r>`, styled("Fixed")));
     } else if (u.kind === "row") {
@@ -99,7 +94,6 @@ export function createDocx(markdown: string): Buffer {
       const border = ["top", "left", "bottom", "right", "insideH", "insideV"].map((s) => `<w:${s} w:val="single" w:sz="4" w:space="0" w:color="auto"/>`).join("");
       out.push(`<w:tbl><w:tblPr><w:tblW w:w="5000" w:type="pct"/><w:tblBorders>${border}</w:tblBorders></w:tblPr><w:tblGrid>${'<w:gridCol/>'.repeat(columns)}</w:tblGrid>` +
         rows.map((r) => `<w:tr>${r.cells!.map((c) => `<w:tc>${paragraph(inline(c, false))}</w:tc>`).join("")}</w:tr>`).join("") + "</w:tbl>");
-      // Word joins tables that touch.
       if (byBlock.get(n + 1)?.kind === "row") out.push("<w:p/>");
     } else if (u.kind === "heading") out.push(paragraph(inline(u.text, false), styled(`Heading${u.level}`)));
     else if (u.kind === "quote") out.push(paragraph(inline(u.text, false), styled("Quote")));
@@ -142,11 +136,9 @@ export function createDocx(markdown: string): Buffer {
   return writeZip(parts.map(([name, text]) => newEntry(name, text)));
 }
 
-/** Markdown for the units of a .docx. */
 export function toMarkdown(word: Word): string {
   const out: string[] = [];
   let previous: Unit | undefined;
-  /** Keeps text that would start a list, heading, table or quote as text. */
   const guard = (text: string) => text.replace(/^(#|>|\||<|[-+](?=\s)|\d+(?=[.)]\s)|[-_]{3})/, (m) => (/^\d/.test(m) ? m : `\\${m}`))
     .replace(/^(\d+)([.)])(?=\s)/, "$1\\$2");
   for (const u of word.units) {
