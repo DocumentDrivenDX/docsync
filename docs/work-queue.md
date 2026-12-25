@@ -77,6 +77,10 @@ The one open pull request is #6, a draft that another session owns.
   the tree holds no development scripts but does not check it. This is
   unpublished: the file arrived after v0.2.0.
 
+- C5. `apply` checks `--prefer` only when the file differs from the base
+  (`src/cli.ts:275`), so `apply --prefer both` on an unchanged file exits 0.
+  `doc-ops` always checks it. Found while writing PR #21.
+
 ### Spec behind code (SPEC_BEHIND_CODE / STALE)
 
 - D1. `docs/sheet.md` and `README.md` say "nothing is written without
@@ -158,11 +162,11 @@ request. Model is the model suggested for the builder.
 
 | # | Slice | Closes | Proof | Size | Model | Depends on | Files | Status |
 |---|---|---|---|---|---|---|---|---|
-| 1 | Re-binding a remote sheet keeps the base, worksheet and name | C1 | `remote.test.ts` asserts the snapshot and `.docsync.json` are byte-identical across a re-bind, and a different `--sheet` is refused | S | Opus | — | `src/sheet/cli.ts`, `tests/sheet/remote.test.ts` | Building (PR pending) |
+| 1 | Re-binding a remote sheet keeps the base, worksheet and name | C1 | `remote.test.ts` asserts the snapshot and `.docsync.json` are byte-identical across a re-bind, and a different `--sheet` is refused | S | Opus | — | `src/sheet/cli.ts`, `tests/sheet/remote.test.ts` | PR #19 |
 | 2 | Sheet docs match the code | D1, D6, part of D3 | Read against the code; check is green | S | Sonnet | — | `docs/sheet.md`, `README.md`, `skills/docsync/SKILL.md` | PR #17 |
-| 3 | Sheet CLI tests for the bind and push refusals, the backup and the stored path | T1 (part) | New tests in `cli.test.ts` | S | Sonnet | — | `tests/sheet/cli.test.ts` | Building |
-| 4 | Word tests for `lostStructure`, the reader version, `--prefer` and `status` with tracked changes | T2 (part) | New tests | S | Sonnet | — | `tests/word/sync.test.ts`, `tests/word/cli.test.ts` | Building |
-| 5 | Claude Docs CLI tests for `--connector`, `--prefer` and refusals on foreign bindings, plus removing a duplicate release assertion | T3 | New tests | S | Sonnet | — | `tests/claude-docs.test.ts`, `tests/release.test.ts` | Building |
+| 3 | Sheet CLI tests for the bind and push refusals, the backup and the stored path | T1 (part) | New tests in `cli.test.ts` | S | Sonnet | — | `tests/sheet/cli.test.ts` | PR #18 |
+| 4 | Word tests for `lostStructure`, the reader version, `--prefer` and `status` with tracked changes | T2 (part) | New tests | S | Sonnet | — | `tests/word/sync.test.ts`, `tests/word/cli.test.ts` | PR #20 |
+| 5 | Claude Docs CLI tests for `--connector`, `--prefer` and refusals on foreign bindings, plus removing a duplicate release assertion | T3 | New tests | S | Sonnet | — | `tests/claude-docs.test.ts`, `tests/release.test.ts` | PR #21 |
 | 6 | Ship only `skills/docsync`; assert the release tree has no `skills/helix` | C4 | `release.test.ts` | XS | Sonnet | — | `scripts/build.ts`, `tests/release.test.ts` | Ready (after 5, same test file) |
 | 7 | Remote sheet test gaps: Google `status`, Office 365 `status`, the Google batch failure, token strictness, config-dir order | T1 (rest) | New tests | S | Sonnet | 1 (same test file) | `tests/sheet/remote.test.ts`, new `tests/sheet/state.test.ts` | Ready after 1 |
 | 8 | Fix the `design.md` network claim and the README release steps and Antigravity mention | D3, D4, D7 | Read against `build.ts` and `src/sheet/http.ts`; recount the draftsync tests | XS | Sonnet | 2 (`README.md`) | `docs/design.md`, `README.md` | Ready after 2 |
@@ -171,6 +175,7 @@ request. Model is the model suggested for the builder.
 | 11 | Word `push` preview refuses an open file, as the spec says | C2 | CLI test of the preview on an open file | XS | Sonnet | — | `src/docx/cli.ts`, `tests/word/cli.test.ts` | Settled technically (the spec governs); collides with #6 in `src/docx/cli.ts`, so after #6 |
 | 12 | `push --guard` on Word is a usage error | C3 | CLI test | XS | Sonnet | #6 | `src/cli.ts`, `src/docx/cli.ts` | After #6 |
 | 13 | `SKILL.md` `argument-hint`, plus `blocks` and `--connector` | D5 | Read | XS | Sonnet | 2, #6 | `skills/docsync/SKILL.md` | After 2 and #6 |
+| 13a | `apply` rejects a bad `--prefer` before any other work | C5 | CLI test: exit 2 on an unchanged file | XS | Sonnet | 5 (same test file) | `src/cli.ts`, `tests/claude-docs.test.ts` | After 5 and #6 (`src/cli.ts`) |
 | 14 | Add PR CI that runs `dev.sh check` and the comment lint | S1 | A green run on its own PR | S | Sonnet | Q1 | `.github/workflows/ci.yml` | Owner decision |
 | 15 | Add the HELIX backfill: vision, PRD, ADRs for the standing decisions, a test plan, `.helix.yml` | G1–G4 | HELIX validate | M | Opus | Q2 | `docs/helix/**`, `.helix.yml` | Owner decision |
 | 16 | Pin bumps: Bun 1.5.0 with new digests, the `create-github-app-token` SHA; keep TypeScript at 5.x | S3 | Check is green; `plugin-check` | S | Sonnet | Q4 | `package.json`, `bun.lock`, `scripts/docsync.sh`, `scripts/dev.sh`, `SKILL.md`, `publish.yml` | Owner decision |
