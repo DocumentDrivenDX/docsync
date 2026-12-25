@@ -43,7 +43,7 @@ export function publishInto(marketplaceDir: string, tree: string): { version: st
 if (import.meta.main) {
   const dir = process.argv[2];
   if (!dir) {
-    console.error("usage: publish-plugin <path to the DocumentDrivenDX/plugins checkout>");
+    console.error("usage: publish-plugin <path to a checkout of the plugin marketplace repository>");
     process.exit(2);
   }
   const done = publishInto(dir, join(import.meta.dir, "..", "dist/release"));

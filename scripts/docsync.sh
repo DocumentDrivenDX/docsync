@@ -20,6 +20,7 @@ esac
 root=$(cd "$(dirname "$0")/.." && pwd)
 
 exe=bun
+# integrity is dist.integrity, less its sha512- prefix, from https://registry.npmjs.org/@oven/bun-<platform>/<version>
 case "$(uname -s) $(uname -m)" in
   "Darwin arm64")
     platform=darwin-aarch64

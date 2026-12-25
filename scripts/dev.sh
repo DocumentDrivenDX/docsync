@@ -30,17 +30,19 @@ case "${1:-check}" in
     [ -n "$dir" ] || { echo "usage: $0 publish-plugin <plugins checkout>" >&2; exit 2; }
     run scripts/build.ts >/dev/null && run scripts/publish-plugin.ts "$dir" ;;
   *) cat >&2 <<EOF
-usage: $0 check|build|plugin-check|publish-plugin
-  sh scripts/dev.sh check          type check and all tests
-  sh scripts/dev.sh build          write dist/release/
-  sh scripts/dev.sh plugin-check [<dir>]
-                                   build, then install into an isolated Claude
-                                   profile, from a stand-in marketplace or from
-                                   a checkout of DocumentDrivenDX/plugins
-  sh scripts/dev.sh publish-plugin <dir>
-                                   build, then copy the plugin into a checkout
-                                   of DocumentDrivenDX/plugins (no push); a
-                                   pushed v<version> tag runs this and pushes
+usage: $0 check|lint|build|plugin-check|publish-plugin
+  $0 check
+      type check and all tests
+  $0 lint
+      check new comments against the comment rules
+  $0 build
+      write dist/release/
+  $0 plugin-check [<dir>]
+      build, then install into an isolated Claude profile, from a stand-in
+      marketplace or from a checkout of the plugin marketplace repository
+  $0 publish-plugin <dir>
+      build, then copy the plugin into a checkout of the plugin marketplace
+      repository (no push); a pushed v<version> tag runs this and pushes
 EOF
      exit 2 ;;
 esac

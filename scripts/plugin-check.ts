@@ -85,7 +85,7 @@ if (readdirSync(home).some((name) => name.startsWith(".bun") || /profile|rc$/.te
 
 console.log(`
 PASSED on this machine with the Claude command-line tool: both manifests validate, the
-plugin installs from ${process.argv[2] ? "the named marketplace checkout" : "a local stand-in for the DocumentDrivenDX marketplace"}
+plugin installs from ${process.argv[2] ? "the named marketplace checkout" : "a local stand-in for the plugin marketplace"}
 into an empty profile with one skill, and with no bun on the search path the
 launcher fetches the pinned Bun into the plugin data directory and runs the installed
 command line. Not checked here: installation from GitHub, the desktop app, whether a
