@@ -1,6 +1,6 @@
 // The release tree and what publishing will and will not overwrite.
 import { describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { assemble, version } from "../scripts/build.ts";
@@ -43,6 +43,8 @@ describe("release", () => {
     expect(existsSync(join(tree, "assets/logo.svg"))).toBe(true);
     for (const path of ["tests", "node_modules", "scripts/dev.sh", "scripts/publish-plugin.ts"])
       expect(existsSync(join(tree, path))).toBe(false);
+    expect(readdirSync(join(tree, "skills"))).toEqual(["docsync"]);
+    expect([...new Bun.Glob("**/*.py").scanSync({ cwd: tree })]).toEqual([]);
     const run = Bun.spawnSync([process.execPath, "--no-install", join(tree, "src/cli.ts"), "version"]);
     expect(run.stdout.toString().trim()).toBe(version());
   });
