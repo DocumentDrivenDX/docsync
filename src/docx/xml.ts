@@ -24,9 +24,12 @@ export function decode(text: string): string {
   });
 }
 
+// https://www.w3.org/TR/xml/#charsets
+const NOT_XML_1_0_CHAR = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g;
+
 export const escapeXml = (text: string) =>
   text
-    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f￾￿]/g, "")
+    .replace(NOT_XML_1_0_CHAR, "")
     .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 const TOKEN =

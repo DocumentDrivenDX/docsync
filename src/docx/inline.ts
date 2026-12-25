@@ -144,6 +144,7 @@ export function parseInline(md: string): Atom[] {
     if (run.closes) {
       while (run.length) {
         let j = stack.length - 1;
+        // https://spec.commonmark.org/0.31.2/#emphasis-and-strong-emphasis rules 9 and 10, the rule of three
         const refused = (o: (typeof stack)[number]) =>
           (run.opens || o.closes) && (o.whole + run.whole) % 3 === 0 && !(o.whole % 3 === 0 && run.whole % 3 === 0);
         while (j >= 0 && (stack[j]!.ch !== run.ch || refused(stack[j]!))) j--;

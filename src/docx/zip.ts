@@ -13,6 +13,10 @@ export interface Entry {
   packed: Uint8Array;
 }
 
+// https://pkware.cachefly.net/webdocs/casestudies/APPNOTE.TXT 4.4.4 bit 3 and 4.4.6
+const DATA_DESCRIPTOR_FLAG = 0x8;
+const DOS_EPOCH_1980_01_01 = 0x00210000;
+
 const damaged = (why: string): never => {
   throw new Refused(`the Word file is damaged, partly written or not supported: ${why}`);
 };
@@ -84,7 +88,7 @@ export function entryText(entries: Entry[], name: string): string | undefined {
 
 export function newEntry(name: string, text: string): Entry {
   const raw = Buffer.from(text, "utf8");
-  return { name, method: 8, flags: 0x800, time: 0x00210000, crc: crc32(raw), size: raw.length, packed: deflateRawSync(raw) };
+  return { name, method: 8, flags: 0x800, time: DOS_EPOCH_1980_01_01, crc: crc32(raw), size: raw.length, packed: deflateRawSync(raw) };
 }
 
 export function replaceParts(entries: Entry[], parts: Map<string, string>): Entry[] {
@@ -102,7 +106,7 @@ export function writeZip(entries: Entry[]): Buffer {
   let offset = 0;
   for (const e of entries) {
     const name = Buffer.from(e.name, "utf8");
-    const flags = e.flags & ~0x8;
+    const flags = e.flags & ~DATA_DESCRIPTOR_FLAG;
     const local = Buffer.alloc(30);
     local.writeUInt32LE(0x04034b50, 0);
     local.writeUInt16LE(20, 4);
