@@ -1,12 +1,20 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { Refused } from "../../src/markdown.ts";
 import { accessToken, configDir } from "../../src/sheet/state.ts";
 
-const KEYS = ["DOCSYNC_CONFIG_DIR", "XDG_CONFIG_HOME"] as const;
+const KEYS = ["DOCSYNC_CONFIG_DIR", "XDG_CONFIG_HOME", "HOME"] as const;
 const saved = Object.fromEntries(KEYS.map((key) => [key, process.env[key]]));
+
+const STATE = join(import.meta.dir, "../../src/sheet/state.ts");
+
+beforeEach(() => {
+  process.env.HOME = mkdtempSync(join(tmpdir(), "docsync-home-"));
+  process.env.DOCSYNC_CONFIG_DIR = mkdtempSync(join(tmpdir(), "docsync-config-"));
+  delete process.env.XDG_CONFIG_HOME;
+});
 
 afterEach(() => {
   for (const key of KEYS) {
@@ -99,7 +107,12 @@ describe("the config directory", () => {
     process.env.XDG_CONFIG_HOME = xdg;
     delete process.env.DOCSYNC_CONFIG_DIR;
     expect(refusal(() => accessToken("o365"))).toContain(join(xdg, "docsync", "o365.json"));
-    delete process.env.XDG_CONFIG_HOME;
-    expect(refusal(() => accessToken("o365"))).toContain(join(homedir(), ".config", "docsync", "o365.json"));
+    const home = process.env.HOME!;
+    const { DOCSYNC_CONFIG_DIR: _config, XDG_CONFIG_HOME: _xdg, ...rest } = process.env;
+    const child = Bun.spawnSync(
+      [process.execPath, "-e", `import { accessToken } from ${JSON.stringify(STATE)}; try { accessToken("o365"); } catch (e) { console.log(e.message); }`],
+      { env: { ...rest, HOME: home } },
+    );
+    expect(child.stdout.toString()).toContain(join(home, ".config", "docsync", "o365.json"));
   });
 });
