@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Doc, docOps, editsFromRead, readDoc } from "../src/claude-docs.ts";
 import { applyText, parse, prepare, Refused } from "../src/markdown.ts";
+import { ledger, sheetRows, workbook } from "./sheet/make.ts";
 
 const fixture = (name: string) => readFileSync(join(import.meta.dir, "fixtures", name), "utf8");
 const CHAPTER = fixture("chapter.md");
@@ -304,5 +305,52 @@ describe("command line", () => {
       expect(result.err).not.toMatch(/\n\s+at /);
     }
     expect(() => applyText(CHAPTER, null)).toThrow(Refused);
+  });
+
+  test("apply refuses a prefer value other than git or doc as a usage error", () => {
+    const r = repository();
+    r.put("ops.json", '{"ops":[]}');
+    r.put("ch.md", EDITED);
+    r.git("add", "-A");
+    r.git("commit", "-qm", "edited");
+    const result = r.run("apply", "ch.md", "--edits", "ops.json", "--base-commit", "HEAD~1", "--prefer", "both");
+    expect(result.code).toBe(2);
+    expect(result.err).toContain("--prefer is git or doc");
+  });
+
+  test("bind stores the connector name on the binding", () => {
+    const r = repository();
+    expect(r.run("bind", "ch.md", "--origin", "https://example.com/doc", "--synced-rev", "1", "--connector", "docs-main").code).toBe(0);
+    const [entry] = JSON.parse(r.get(".docsync.json")).bindings;
+    expect(entry).toMatchObject({ path: "ch.md", tool: "claude-docs", connector: "docs-main" });
+  });
+
+  test("the doc commands refuse a file bound to a Word file or a spreadsheet", () => {
+    const word = repository();
+    word.put("old.xml", OLD);
+    word.put("e.json", "[]");
+    expect(word.run("create", "ch.md", "--word", join(word.dir, "ch.docx")).code).toBe(0);
+    expect(word.run("bind", "ch.md", "--word", join(word.dir, "ch.docx")).code).toBe(0);
+
+    const sheet = repository();
+    sheet.put("old.xml", OLD);
+    sheet.put("e.json", "[]");
+    sheet.put("ledger.json", ledger([{ citation_id: "a" }]));
+    writeFileSync(join(sheet.dir, "ledger.xlsx"), workbook([{ name: "Citations", rows: sheetRows([{ citation_id: "a" }]) }]));
+    sheet.git("add", "-A");
+    sheet.git("commit", "-qm", "ledger");
+    expect(sheet.run("sheet", "bind", "ledger.json", "--xlsx", join(sheet.dir, "ledger.xlsx")).code).toBe(0);
+
+    for (const [r, file, other] of [[word, "ch.md", "Word file"], [sheet, "ledger.json", "spreadsheet"]] as const) {
+      for (const args of [
+        ["edits", file, "--old", "old.xml", "--delta", "old.xml", "--from-binding"],
+        ["apply", file, "--edits", "e.json", "--from-binding"],
+        ["doc-ops", file, "--old", "old.xml", "--now", "old.xml", "--from-binding"],
+        ["rebind", file, "--synced-rev", "2", "--old", "old.xml"],
+      ]) {
+        const result = r.run(...args);
+        expect([args[0], result.code, result.err]).toEqual([args[0], 1, expect.stringContaining(`is bound to a ${other}`)]);
+      }
+    }
   });
 });
