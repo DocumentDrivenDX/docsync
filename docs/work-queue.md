@@ -171,8 +171,8 @@ request. Model is the model suggested for the builder.
 
 | # | Slice | Closes | Proof | Size | Model | Depends on | Files | Status |
 |---|---|---|---|---|---|---|---|---|
-| 1 | Re-binding a remote sheet keeps the base, worksheet and name | C1 | `remote.test.ts` asserts the snapshot and `.docsync.json` are byte-identical across a re-bind, and a different `--sheet` is refused | S | Opus | — | `src/sheet/cli.ts`, `tests/sheet/remote.test.ts` | PR #19 |
-| 2 | Sheet docs match the code | D1, D6, part of D3 | Read against the code; check is green | S | Sonnet | — | `docs/sheet.md`, `README.md`, `skills/docsync/SKILL.md` | PR #17 |
+| 1 | Re-binding a remote sheet keeps the base, worksheet and name | C1 | `remote.test.ts` asserts the snapshot and `.docsync.json` are byte-identical across a re-bind, and a different `--sheet` is refused | S | Opus | — | `src/sheet/cli.ts`, `tests/sheet/remote.test.ts` | PR #19 (review changes applied) |
+| 2 | Sheet docs match the code | D1, D6 | Read against the code; check is green | S | Sonnet | 1 (stacked on PR #19) | `docs/sheet.md`, `README.md`, `skills/docsync/SKILL.md` | PR #17 |
 | 3 | Sheet CLI tests for the bind and push refusals, the backup and the stored path | T1 (part) | New tests in `cli.test.ts` | S | Sonnet | — | `tests/sheet/cli.test.ts` | PR #18 |
 | 4 | Word tests for `lostStructure`, the reader version, `--prefer` and `status` with tracked changes | T2 (part) | New tests | S | Sonnet | — | `tests/word/sync.test.ts`, `tests/word/cli.test.ts` | PR #20 |
 | 5 | Claude Docs CLI tests for `--connector`, `--prefer` and refusals on foreign bindings, plus removing a duplicate release assertion | T3 | New tests | S | Sonnet | — | `tests/claude-docs.test.ts`, `tests/release.test.ts` | PR #21 |
