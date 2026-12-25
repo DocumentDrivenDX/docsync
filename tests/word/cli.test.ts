@@ -1,5 +1,6 @@
 // The Word commands against real git repositories and a stand-in shared folder.
 import { describe, expect, test } from "bun:test";
+import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -123,6 +124,49 @@ describe("a whole round", () => {
     s.bind();
     writeFileSync(join(s.repo, ".docsync/word/harbour.json"), "{}\n");
     expect(s.run("pull", "chapter.md").err).toContain("do not agree");
+  });
+
+  test("a snapshot written by a different reader version is refused until the file is bound again", () => {
+    const s = setup();
+    s.bind();
+    const snapshot = join(s.repo, ".docsync/word/harbour.json");
+    const old = readFileSync(snapshot, "utf8");
+    const changed = old.replace(/"reader": [^,\n]+/, '"reader": 0');
+    expect(changed).not.toBe(old);
+    writeFileSync(snapshot, changed);
+    const binding = join(s.repo, ".docsync.json");
+    writeFileSync(binding, readFileSync(binding, "utf8").replace(createHash("sha256").update(old).digest("hex"), createHash("sha256").update(changed).digest("hex")));
+    for (const command of ["pull", "push", "status"]) expect(s.run(command, "chapter.md").err).toContain("bind the file again");
+  });
+
+  test("a conflicting edit goes to the side named by prefer on pull", () => {
+    const git = setup();
+    git.bind();
+    git.mine("quay was repaired", "quay was rebuilt");
+    git.theirs("quay was repaired", "quay was mended");
+    const preview = (...extra: string[]) => git.ok("pull", "chapter.md", ...extra);
+    expect(preview()).toContain("conflict resolved for git");
+    expect(preview("--prefer", "doc")).toContain("conflict resolved for doc");
+    expect(preview("--prefer", "git")).toContain("conflict resolved for git");
+  });
+
+  test("a conflicting edit goes to the side recorded when the file was bound", () => {
+    const s = setup();
+    s.ok("create", "chapter.md", "--word", s.docx);
+    s.ok("bind", "chapter.md", "--word", s.docx, "--name", "harbour", "--record", "doc");
+    s.commit();
+    s.mine("quay was repaired", "quay was rebuilt");
+    s.theirs("quay was repaired", "quay was mended");
+    s.ok("pull", "chapter.md", "--write");
+    expect(s.md()).toContain("quay was mended");
+  });
+
+  test("status reports a pending tracked change in its notes", () => {
+    const s = setup();
+    s.bind();
+    expect(JSON.parse(s.ok("status", "chapter.md")).notes).toEqual([]);
+    writeFileSync(s.docx, edit(readFileSync(s.docx), (xml) => xml.replace("</w:p>", '<w:ins w:id="90" w:author="A"><w:r><w:t>added</w:t></w:r></w:ins></w:p>')));
+    expect(JSON.parse(s.ok("status", "chapter.md")).notes.join()).toContain("1 pending tracked change");
   });
 
   test("another clone says where its own copy is, and a different document is refused", () => {

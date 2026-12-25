@@ -4,7 +4,8 @@ import { describe, expect, test } from "bun:test";
 import { createDocx } from "../../src/docx/create.ts";
 import { readWord } from "../../src/docx/read.ts";
 import type { Snapshot } from "../../src/docx/state.ts";
-import { baseUnits, bindSnapshot, known, pull, push } from "../../src/docx/sync.ts";
+import type { Unit } from "../../src/docx/read.ts";
+import { baseUnits, bindSnapshot, known, lostStructure, pull, push } from "../../src/docx/sync.ts";
 import { differences, mdUnits } from "../../src/docx/units.ts";
 import { readZip } from "../../src/docx/zip.ts";
 import { splitFrontMatter } from "../../src/markdown.ts";
@@ -301,5 +302,48 @@ describe("push", () => {
       expect([round, pulled.body.trimEnd().split("\n\n")]).toEqual([round, expected]);
       expect(converged(pulled.body, inWord, pulled.snapshot)).toEqual([]);
     }
+  });
+});
+
+describe("a copy that lost its structure", () => {
+  const unit = (kind: Unit["kind"], text: string): Unit => ({ kind, text });
+  const notes = (n: number) => Array.from({ length: n }, (_, i) => unit("footnote", `note number ${i} about the harbour`));
+  const flatten = (units: Unit[], count: number) => {
+    let left = count;
+    return units.map((u) => (left > 0 && u.kind !== "paragraph" ? (left--, { ...u, kind: "paragraph" as const }) : u));
+  };
+  const structured = (n: number) =>
+    Array.from({ length: n }, (_, i) => unit(i % 3 === 0 ? "heading" : i % 3 === 1 ? "quote" : "item", `structured block ${i} of the chapter`));
+  const prose = [unit("paragraph", "The first plain paragraph about the quay."), unit("paragraph", "The second plain paragraph about silt.")];
+
+  test("all footnotes gone is reported", () => {
+    const base = [...prose, ...notes(2)];
+    expect(lostStructure(base, prose)).toContain("2 footnote(s) and the Word file has none");
+  });
+
+  test("more than half of four or more footnotes gone is reported", () => {
+    const base = [...prose, ...notes(4)];
+    expect(lostStructure(base, [...prose, ...notes(1)])).toContain("3 of 4 footnotes are gone");
+  });
+
+  test("half of the footnotes kept, or fewer than four, is not reported", () => {
+    expect(lostStructure([...prose, ...notes(4)], [...prose, ...notes(2)])).toBeUndefined();
+    expect(lostStructure([...prose, ...notes(3)], [...prose, ...notes(1)])).toBeUndefined();
+  });
+
+  test("all tables gone is reported, and one table kept is not", () => {
+    const rows = [{ kind: "row" as const, text: "", cells: ["a", "b"], table: 0 }, { kind: "row" as const, text: "", cells: ["c", "d"], table: 0 }];
+    expect(lostStructure([...prose, ...rows], prose)).toBe("the base has a table and the Word file has none");
+    expect(lostStructure([...prose, ...rows], [...prose, rows[0]!])).toBeUndefined();
+  });
+
+  test("three or more blocks, at least half of the structured ones, flattened to paragraphs is reported", () => {
+    const base = structured(6);
+    expect(lostStructure(base, flatten(base, 3))).toContain("3 of 6 headings, quotes and list items are now plain paragraphs");
+  });
+
+  test("two flattened blocks, or fewer than half, are not reported", () => {
+    expect(lostStructure(structured(3), flatten(structured(3), 2))).toBeUndefined();
+    expect(lostStructure(structured(8), flatten(structured(8), 3))).toBeUndefined();
   });
 });
