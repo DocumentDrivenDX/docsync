@@ -1,6 +1,3 @@
-// The committed JSON ledger. Columns and their owners live in the file, so this
-// tool does not know a project's fields beyond the key and two cells it is told
-// to treat specially: verdict and status.
 import { Refused } from "../markdown.ts";
 
 export const SCHEMA = "docsync.sheet/1";
@@ -46,7 +43,6 @@ export function pick(row: Record<string, string>, columns: Column[]): Record<str
   return out;
 }
 
-/** The ledger as it is written back. Column order is the file's order. */
 export function ledgerText(ledger: Ledger): string {
   const columns = ledger.columns.map((column) => {
     const out: Record<string, unknown> = { id: column.id, owner: column.owner };

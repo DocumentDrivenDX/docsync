@@ -1,18 +1,14 @@
-// A worksheet reduced to text cells. Row identity is citation_id, never position.
 import { Refused } from "../markdown.ts";
 import { KEY, type Ledger } from "./ledger.ts";
 
 export interface GridRow {
-  /** 1-based worksheet row. Row 1 is the header. */
   number: number;
   cells: Record<string, string>;
-  /** Column ids whose cells hold a formula. Those cells are not overwritten. */
   formulas: string[];
 }
 
 export interface Grid {
   tab: string;
-  /** Index 0 is column A. An empty string is a column with no header. */
   headers: string[];
   rows: GridRow[];
 }
@@ -30,7 +26,6 @@ export interface Session {
 
 const TAB = /^[^'\\/?*[\]:]{1,100}$/;
 
-/** Excel's own limit on a worksheet name, and the characters that break a range address. */
 export function checkTab(tab: string): void {
   if (tab !== tab.trim() || !TAB.test(tab))
     throw new Refused("a worksheet name is up to 100 characters and cannot contain ' \\ / ? * [ ] :");
@@ -63,7 +58,6 @@ export function columnLetters(n: number): string {
   return out;
 }
 
-/** Rows keyed by citation_id. A repeated key, or a missing ledger column, is refused. */
 export function indexRows(ledger: Ledger, grid: Grid, lines: string[]): Map<string, GridRow> {
   for (const column of ledger.columns) {
     if (!grid.headers.includes(column.id)) throw new Refused(`the sheet has no column ${column.id}`);
@@ -86,7 +80,6 @@ export function indexRows(ledger: Ledger, grid: Grid, lines: string[]): Map<stri
 
 const CELL = /^(string|number|boolean|null)$/;
 
-/** A cell from a service reply: text, a number, a boolean, or null. */
 export function cellText(value: unknown): string {
   if (value === null || value === undefined) return "";
   if (typeof value === "string") return value;

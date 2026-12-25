@@ -11,9 +11,7 @@ export interface Snapshot {
   version: 1;
   reader: number;
   tab: string;
-  /** Sheet-owned cells at the last sync, keyed by citation_id. */
   sheet: Record<string, Record<string, string>>;
-  /** File-owned cells at that same sync, so a later push can see both sides move. */
   file: Record<string, Record<string, string>>;
 }
 
@@ -43,7 +41,6 @@ function sorted(table: Record<string, Record<string, string>>): Record<string, R
   return out;
 }
 
-/** Digest of a cell table. The binding's baseSha256 is this digest of the sheet-owned cells. */
 export const tableDigest = (table: Record<string, Record<string, string>>) => sha256(JSON.stringify(sorted(table)));
 
 const serialize = (snapshot: Snapshot) =>
@@ -105,7 +102,6 @@ export const setLocation = (root: string, name: string, workbook: string) => {
   git(root, "config", "--local", configKey(name), workbook);
 };
 
-/** The path comes only from this clone's own git configuration. */
 export function location(root: string, name: string): string {
   const r = tryGit(root, "config", "--local", "--get", configKey(name));
   if (!r.ok || !r.out.trim())
@@ -134,7 +130,6 @@ export function backupDir(root: string): string {
   return resolve(root, git(root, "rev-parse", "--git-path", "docsync-backups").replace(/\n$/, ""));
 }
 
-/** Tokens stay outside the repository. Tests point this at a temporary directory. */
 export function configDir(): string {
   if (process.env.DOCSYNC_CONFIG_DIR) return process.env.DOCSYNC_CONFIG_DIR;
   const xdg = process.env.XDG_CONFIG_HOME;

@@ -1,6 +1,3 @@
-// HTTPS for Google Sheets and Microsoft Graph. Tests pass a recorded transport
-// and never open a socket. The live transport is curl, so the token is not a
-// command argument.
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -34,7 +31,6 @@ export function exact(value: unknown, required: string[], optional: string[], wh
   return value as Record<string, unknown>;
 }
 
-/** A recorded reply table: keys are `METHOD url`. */
 export function fixtureTransport(file: string): Transport {
   let table: Record<string, { status?: unknown; json?: unknown; expectBody?: unknown }>;
   try {
@@ -67,7 +63,6 @@ function canon(value: unknown): unknown {
   return value;
 }
 
-/** A quoted curl --config value. Backslashes and quotes stay literal. */
 export function quoteCurl(value: string): string {
   return `"${value.replaceAll("\\", "\\\\").replaceAll("\"", "\\\"")}"`;
 }
@@ -131,7 +126,6 @@ export function liveTransport(): Transport {
   };
 }
 
-/** What to say when a batch fails after an earlier one was already sent. */
 export function afterEarlierBatch(error: unknown): string {
   const message = (error instanceof Error ? error.message : String(error)).replace(/; nothing was written/g, "").trim();
   if (message.includes("the ledger was not changed")) return message;
@@ -157,7 +151,6 @@ export function callJson(transport: Transport, req: HttpRequest, ok: number[] = 
   }
 }
 
-/** A service cell: text, a number, a boolean, or null. Anything else is refused. */
 export function cellTable(value: unknown, what: string): unknown[][] {
   if (!Array.isArray(value)) throw new Refused(`${what} is not the shape this version reads`);
   return value.map((row) => {

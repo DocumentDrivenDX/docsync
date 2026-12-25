@@ -1,4 +1,3 @@
-// The .xlsx file as it sits in a folder that a sync service may be changing.
 import { createHash, randomBytes } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, extname, join } from "node:path";
@@ -17,7 +16,6 @@ export function openMarks(path: string): string[] {
   return [`~$${name}`, `~$${name.slice(2)}`, `.~lock.${name}#`].filter((n) => existsSync(join(dir, n)));
 }
 
-/** Other .xlsx files here whose names suggest a copy a sync service or a person made of this one. */
 export function copies(path: string): string[] {
   const name = basename(path);
   const stem = name.slice(0, name.length - extname(name).length).toLowerCase();
@@ -60,11 +58,6 @@ export function readWorkbook(path: string): LocalBook {
   return { bytes, sha: digest(bytes), notes };
 }
 
-/**
- * Replaces the workbook with `bytes` if it is still the file that was read. The
- * old file is first copied into `backups`. The new one is written beside it and
- * renamed over it, so a reader never sees half a file. Returns the copy's path.
- */
 export function replaceWorkbook(path: string, bytes: Uint8Array, expected: string, backups: string): string {
   const check = () => {
     const marks = openMarks(path);

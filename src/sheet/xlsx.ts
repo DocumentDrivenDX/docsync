@@ -1,6 +1,3 @@
-// Read and patch an .xlsx workbook as OOXML: a ZIP of XML parts. Cells this
-// command changes become inline strings. Every other part is copied through,
-// compressed bytes and all, so comments, styles, formulas and other tabs stay.
 import { Refused } from "../markdown.ts";
 import { escapeXml, parsePart, splice, textOf, type Node, type Splice } from "../docx/xml.ts";
 import { entryText, readZip, replaceParts, writeZip, type Entry } from "../docx/zip.ts";
@@ -320,7 +317,6 @@ export function readXlsx(bytes: Uint8Array, tab: string): Grid {
   return readSheet(load(bytes), tab).grid;
 }
 
-/** A new workbook, still in memory. The caller writes it only after it reads back. */
 export function patchXlsx(bytes: Uint8Array, tab: string, edits: Edit[]): Uint8Array {
   if (!edits.length) return Buffer.from(bytes);
   const book = load(bytes);
@@ -351,7 +347,6 @@ export function patchXlsx(bytes: Uint8Array, tab: string, edits: Edit[]): Uint8A
   return next;
 }
 
-/** The worksheet XML, for tests that check an untouched part of it. */
 export function worksheetXml(bytes: Uint8Array, tab: string): string {
   return readSheet(load(bytes), tab).xml;
 }
