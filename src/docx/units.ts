@@ -1,9 +1,3 @@
-// Markdown blocks as units, how two lists of units line up, and how the changes
-// between them are carried into a Markdown body.
-//
-// Two rules keep text from being lost. A block is only taken to be another when
-// their words say so. And what is removed and added in one place is carried
-// together or not at all, so that a rewrite never turns into a bare removal.
 import { likeness } from "../align.ts";
 import { opcodes, ratio } from "../difflib.ts";
 import { applyOps, type Block, blockSource, type Op, parse, Refused, splitCells, words } from "../markdown.ts";
@@ -12,9 +6,7 @@ import { parseInline, same, visible } from "./inline.ts";
 import type { Unit, UnitKind } from "./read.ts";
 
 export interface MdUnit extends Unit {
-  /** The block's number in the Markdown body. */
   block: number;
-  /** Why docsync must not rewrite this block. */
   held?: string;
 }
 
@@ -25,7 +17,6 @@ const HARD_BREAK = /(?:\\| {2,})\n/;
 const unwrap = (source: string) =>
   words(source.replace(new RegExp(HARD_BREAK, "g"), " \n").replace(COMMENT, " ")).join(" ");
 
-/** Raw HTML and hard breaks do not survive a rewrite of their words. */
 function heldBy(source: string): string | undefined {
   if (source.includes("<!--")) return "an HTML comment";
   if (/<[A-Za-z/!?]/.test(source.replace(/\\</g, ""))) return "HTML or a bracketed address";
@@ -40,7 +31,6 @@ export function mdUnits(body: string): MdUnit[] {
   let previous: Block | undefined;
   blocks.forEach((b, block) => {
     if (b.kind === "row") {
-      // Rows of one table touch, or have only its separator line between them.
       const joined = previous?.kind === "row" &&
         (b.start === previous.end || (b.start - previous.end === 1 && SEPARATOR.test(lines[previous.end]!)));
       if (!joined) table++;
@@ -54,7 +44,6 @@ export function mdUnits(body: string): MdUnit[] {
       const reason = heldBy(source);
       const held = reason ? { held: reason } : {};
       const note = b.kind === "paragraph" ? NOTE.exec(text) : null;
-      // A block that is only a comment says nothing.
       if (!text) return;
       if (note) out.push({ block, kind: "footnote", label: note[1]!, text: text.slice(note[0].length), ...held });
       else if (b.kind === "heading")
@@ -77,42 +66,31 @@ export const sameContent = (a: Unit, b: Unit) =>
       a.cells.every((c, k) => same(c, b.cells![k]!))
     : same(a.text, b.text);
 
-/** The shape of a block as docsync compares it. A list's depth is not counted: the two sides state it differently. */
 export const shape = (u: Unit) =>
   u.kind + (u.kind === "heading" ? ` ${u.level}` : u.kind === "item" ? ` ${u.ordered ? "numbered" : "bulleted"}` : "");
 
 export const wordsOf = (u: Unit) => (u.cells ? u.cells.map(visible).join(" | ") : visible(u.text));
 
 export interface Alignment {
-  /** Index in `from` to index in `to`. */
   mapping: Map<number, number>;
   added: number[];
   removed: number[];
-  /** Indexes in `from` of paired blocks that are in another order. */
   moved: Set<number>;
 }
 
-/** How much two blocks' words say they are one block, from 0 to 1. */
 function kinship(a: Unit, b: Unit): number {
   const [x, y] = [wordsOf(a), wordsOf(b)];
   const shared = ratio(x.toLowerCase().split(" "), y.toLowerCase().split(" "));
   if (shared >= 0.4) return shared;
-  // A short block with one word changed shares few words and most letters.
   const letters = likeness(x, y);
   return letters >= 0.75 ? letters / 2 : 0;
 }
 
-/**
- * True when `now` still has most of the words of `was`. Only then may a conflict
- * between the two sides be settled for one of them: a paragraph replaced by
- * another is not an edit of it, and settling would rewrite someone's new text.
- */
 export function stillReads(was: Unit, now: Unit): boolean {
   const [a, b] = [wordsOf(was).toLowerCase().split(" "), wordsOf(now).toLowerCase().split(" ")];
   return ratio(a, b) > 0.5 || likeness(a.join(" "), b.join(" ")) >= 0.85;
 }
 
-/** The pairs, in `from` order, that keep their order: a longest rising run. */
 function inOrder(pairs: [number, number][]): Set<number> {
   const sorted = [...pairs].sort((a, b) => a[0] - b[0]);
   const length = sorted.map(() => 1);
@@ -128,12 +106,6 @@ function inOrder(pairs: [number, number][]): Set<number> {
   return kept;
 }
 
-/**
- * Footnotes pair by label. Other blocks pair when equal, wherever they went, and
- * then when their words are close. With `rewrites`, one block that alone stands
- * where one other block stood is also paired, though its words are all new; leave
- * it off where the pairing decides which block gets overwritten.
- */
 export function align(from: Unit[], to: Unit[], rewrites = true): Alignment {
   const body = (list: Unit[]) => list.flatMap((u, i) => (u.kind === "footnote" ? [] : [i]));
   const [a, b] = [body(from), body(to)];
@@ -147,7 +119,6 @@ export function align(from: Unit[], to: Unit[], rewrites = true): Alignment {
   for (const [tag, a1, a2, b1] of opcodes(a.map((i) => exact(from[i]!)), b.map((j) => exact(to[j]!))))
     if (tag === "equal") for (let k = 0; k < a2 - a1; k++) pair(a[a1 + k]!, b[b1 + k]!);
   const rows = (u: Unit) => Boolean(u.cells);
-  // The same words elsewhere: moved, or given another shape.
   for (const i of a) {
     if (mapping.has(i)) continue;
     const found = b
@@ -165,8 +136,6 @@ export function align(from: Unit[], to: Unit[], rewrites = true): Alignment {
     }
   }
   close.sort((x, y) => y.score - x.score || Math.abs(x.i - x.j) - Math.abs(y.i - y.j));
-  // Blocks that pair where they stand come first. One that would have had to
-  // move needs much closer words, or a new block would pass for an old one.
   const staying = inOrder([...mapping]);
   const crosses = (i: number, j: number) => [...staying].some((x) => x < i !== mapping.get(x)! < j);
   for (const { i, j } of close)
@@ -211,14 +180,12 @@ export interface Place {
   added: number[];
 }
 
-/** What was removed and added, grouped by the block that stays before it. */
 export function places(from: Unit[], to: Unit[], found: Alignment): Place[] {
   const groups = new Map<string, Place>();
   const at = (key: string) => groups.get(key) ?? (groups.set(key, { removed: [], added: [] }), groups.get(key)!);
   const stays = (i: number) => from[i]!.kind !== "footnote" && !found.moved.has(i);
   const back = new Map([...found.mapping].map(([i, j]) => [j, i]));
   for (const i of found.removed) {
-    // A footnote is removed with the paragraph that referred to it, wherever that was.
     if (from[i]!.kind === "footnote") {
       at(`note ${i}`).removed.push(i);
       continue;
@@ -239,7 +206,6 @@ export function places(from: Unit[], to: Unit[], found: Alignment): Place[] {
   return [...groups.values()];
 }
 
-/** Where each block of the first list differs from the second, one line each. */
 export function differences(md: Unit[], word: Unit[]): string[] {
   const { mapping, added, removed, moved } = align(md, word);
   const show = (u: Unit) => `${u.kind}${u.label ? ` [^${u.label}]` : ""} "${wordsOf(u).slice(0, 60)}"`;
@@ -250,7 +216,6 @@ export function differences(md: Unit[], word: Unit[]): string[] {
     if (shape(a) !== shape(b)) out.push(`a ${shape(a)} in the file is a ${shape(b)} in Word: ${show(a)}`);
     else if (!sameContent(a, b)) out.push(`text or formatting differs: file ${show(a)}; Word ${show(b)}`);
   }
-  // Two tables must not have become one.
   const tables = (list: Unit[]) =>
     list.filter((u) => u.cells).map((u, k, rows) => (k && rows[k - 1]!.table === u.table ? "+" : "|")).join("");
   if (!added.length && !removed.length && tables(md) !== tables(word)) out.push("rows are grouped into different tables");
@@ -259,7 +224,6 @@ export function differences(md: Unit[], word: Unit[]): string[] {
   return out;
 }
 
-/** True when most of a block's words are in content docsync could not read. */
 export function hidden(u: Unit, unread: Unread[]): boolean {
   const own = wordsOf(u).toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
   return own.length > 0 && unread.some(({ text }) => {
@@ -270,7 +234,6 @@ export function hidden(u: Unit, unread: Unread[]): boolean {
 
 const letters = (text: string) => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
 
-/** The runs of words a change takes out of a block, and the runs it puts in. */
 function moves(from: Unit[], to: Unit[], found: Alignment, key: string): { out: string[][]; in: string[][] } {
   if (key.startsWith("+")) return { out: [], in: [letters(wordsOf(to[Number(key.slice(1))]!))] };
   const i = Number(key);
@@ -289,7 +252,6 @@ function moves(from: Unit[], to: Unit[], found: Alignment, key: string): { out: 
 
 const triples = (run: string[]) => run.slice(2).map((_, k) => run.slice(k, k + 3).join(" "));
 
-/** True when two runs look like the same words: three in a row, or all of a shorter one. */
 function sameWordsIn(a: string[][], b: string[][]): boolean {
   return a.some((x) => b.some((y) => {
     if (!x.length || !y.length) return false;
@@ -302,12 +264,6 @@ function sameWordsIn(a: string[][], b: string[][]): boolean {
   }));
 }
 
-/**
- * The changes that must be held back because one in `refused` was: those that
- * take out words a refused change was to put in elsewhere, or put in words a
- * refused change was to take out. Splitting, joining and moving text are made of
- * two changes, and half of one loses the words or doubles them.
- */
 export function entangled(from: Unit[], to: Unit[], found: Alignment, refused: Set<string>): Set<string> {
   const keys = [
     ...[...found.mapping].flatMap(([i, j]) => (sameContent(from[i]!, to[j]!) ? [] : [`${i}`])),
@@ -317,7 +273,6 @@ export function entangled(from: Unit[], to: Unit[], found: Alignment, refused: S
   const words = new Map(keys.map((key) => [key, moves(from, to, found, key)]));
   const held = new Set<string>();
   const queue = keys.filter((key) => refused.has(key));
-  /** Changes that take whole blocks, or several words together, out. */
   const taking = new Set(keys.filter((key) =>
     found.removed.includes(Number(key)) || words.get(key)!.out.some((run) => run.length >= 2)));
   let holding = false;
@@ -325,9 +280,6 @@ export function entangled(from: Unit[], to: Unit[], found: Alignment, refused: S
     const next = queue.pop()!;
     const bad = words.get(next);
     if (!bad) continue;
-    // New text that could not be written may be old text, rewritten beyond
-    // recognition. So while any is left out, no block is removed and no change
-    // takes more than a word out of one.
     if (!holding && (next.startsWith("+") || bad.in.reduce((n, run) => n + run.length, 0) >= 5)) {
       holding = true;
       for (const key of taking)
@@ -348,11 +300,6 @@ export function entangled(from: Unit[], to: Unit[], found: Alignment, refused: S
   return held;
 }
 
-/**
- * One line for each change that puts back words the other side had taken out:
- * `gone` holds the base blocks that side no longer has. A join on one side and a
- * removal on the other would otherwise undo the removal without a word.
- */
 export function broughtBack(from: Unit[], to: Unit[], found: Alignment, keys: Iterable<string>, gone: Unit[], who: string): string[] {
   const lost = gone.map((u) => ({ u, words: [letters(wordsOf(u))] }));
   const out: string[] = [];
@@ -366,30 +313,21 @@ export function broughtBack(from: Unit[], to: Unit[], found: Alignment, keys: It
   return [...new Set(out)];
 }
 
-/** Content docsync could not read, and how many units come before it. */
 export interface Unread {
   text: string;
   after: number;
 }
 
 export interface CarryOptions {
-  /**
-   * Changes to leave out: an index into `from` for an edit or a removal, "+n"
-   * for the addition of `to[n]`.
-   */
   skip?: Set<string>;
-  /** Which side wins where `markdown` and `to` changed the same thing: ours is `markdown`. */
   prefer?: Side;
-  /** What docsync could not read where `to` came from. */
   unread?: Unread[];
 }
 
 export interface Carried {
   markdown: string;
   report: string[];
-  /** The changes not made, keyed as `skip` is. */
   left: Set<string>;
-  /** True when `markdown` now differs from `to` in nothing it was given. */
   complete: boolean;
 }
 
@@ -405,7 +343,6 @@ const copy = (p: Plan): Plan => ({
   inserted: new Map([...p.inserted].map(([k, v]) => [k, [...v]])),
 });
 
-/** True when `after` reads as `before` with the planned changes and nothing else. */
 function reads(before: MdUnit[], after: MdUnit[], plan: Plan): boolean {
   const expected: Unit[] = [];
   for (const u of before) {
@@ -419,12 +356,6 @@ function reads(before: MdUnit[], after: MdUnit[], plan: Plan): boolean {
   return equal(text(expected), text(after)) && equal(notes(expected), notes(after));
 }
 
-/**
- * Carries the changes from `from` to `to` into `markdown`. `markdown` may hold
- * changes of its own since `from`; each block is merged by itself, so what each
- * side added stays. Every change made is read back from the result. When one is
- * refused, those entangled with it are held back and the rest planned again.
- */
 export function carry(markdown: string, from: Unit[], to: Unit[], options: CarryOptions = {}): Carried {
   const skip = new Set(options.skip);
   const held = new Set<string>();
@@ -446,7 +377,6 @@ export function carry(markdown: string, from: Unit[], to: Unit[], options: Carry
 function carryOnce(markdown: string, from: Unit[], to: Unit[], options: CarryOptions, held: Set<string>): Carried {
   const { skip = new Set<string>(), prefer, unread = [] } = options;
   const md = mdUnits(markdown);
-  // Which block of the file each old block is decides what gets overwritten.
   const home = align(from, md, false).mapping;
   const found = align(from, to);
   const { mapping, moved } = found;
@@ -465,7 +395,6 @@ function carryOnce(markdown: string, from: Unit[], to: Unit[], options: CarryOpt
 
   let ops: Op[] = [];
   let plan: Plan = { replaced: new Map(), deleted: new Set(), inserted: new Map() };
-  /** Takes the ops if the patcher accepts them and the result reads as planned. */
   const take = (next: Op[], change: (p: Plan) => void): string | undefined => {
     const wanted = copy(plan);
     change(wanted);
@@ -509,7 +438,6 @@ function carryOnce(markdown: string, from: Unit[], to: Unit[], options: CarryOpt
       return merged.text;
     };
     try {
-      /** The block with the merged words, or with `to`'s own words when the file has none of its own to keep. */
       const attempts: Unit[] = [];
       if (a.cells || b.cells) {
         if (!a.cells || !b.cells || a.cells.length !== b.cells.length || target.cells?.length !== b.cells.length) {
@@ -522,7 +450,6 @@ function carryOnce(markdown: string, from: Unit[], to: Unit[], options: CarryOpt
         attempts.push({ ...bare(target), text: join(a.text, target.text, b.text) });
         if (sameContent(target, a) && !target.text.includes("`")) attempts.push({ ...bare(target), text: b.text });
       }
-      // A citation made of both sides' words could name a page neither side meant.
       if (a.kind === "footnote" && !sameContent(target, a)) {
         leave(`footnote [^${a.label}] changed on both sides, to '${wordsOf(target)}' in the file and '${wordsOf(b)}' in Word; settle it by hand`, `${i}`);
         continue;
@@ -550,20 +477,16 @@ function carryOnce(markdown: string, from: Unit[], to: Unit[], options: CarryOpt
   const back = new Map([...mapping].map(([i, j]) => [j, i]));
   const anchorOf = new Map<number, MdUnit>();
   const parsed = parse(markdown).blocks;
-  // Blocks of the file that are new since `from`: one may be an addition already made.
   const claimed = new Set(home.values());
   const born = new Set(md.flatMap((_, k) => (claimed.has(k) ? [] : [k])));
-  // Footnotes come last, once it is known which paragraphs still refer to them.
   const notesOnly = (p: Place) =>
     p.removed.every((i) => from[i]!.kind === "footnote") && p.added.every((j) => to[j]!.kind === "footnote");
   const grouped = places(from, to, found).sort((x, y) => Number(notesOnly(x)) - Number(notesOnly(y)));
-  /** Whether the Markdown as planned still refers to a footnote. */
   const refersTo = (label: string) => {
     const planned = ops.length ? applyOps(markdown, ops) : markdown;
     return mdUnits(planned).some((u) =>
       parseInline(u.cells?.join(" ") ?? u.text).some((atom) => atom.fn === label));
   };
-  /** For a removed block, the kept block before it; unread content there may be what it became. */
   const unreadAt = new Set(unread.map(({ after }) => {
     const back = new Map([...mapping].map(([i, j]) => [j, i]));
     for (let k = after - 1; k >= 0; k--) {
@@ -619,7 +542,6 @@ function carryOnce(markdown: string, from: Unit[], to: Unit[], options: CarryOpt
           const i = back.get(k);
           const at = i === undefined || moved.has(i) ? undefined : home.get(i);
           anchor = anchorOf.get(k) ?? (at === undefined ? undefined : md[at]);
-          // A new block that could not be placed is not skipped over.
           if (anchor === undefined && i === undefined) break;
         }
       }
@@ -653,7 +575,6 @@ function carryOnce(markdown: string, from: Unit[], to: Unit[], options: CarryOpt
       anchors.push([j, anchor]);
     }
 
-    // Removals together, since a table or a quote can only go whole.
     const doomed: MdUnit[] = [];
     for (const i of failure === undefined ? removals : []) {
       const u = from[i]!;
@@ -692,7 +613,6 @@ function carryOnce(markdown: string, from: Unit[], to: Unit[], options: CarryOpt
       leave(`${failure}; do this by hand (not carried: ${others.join(", ")})`, ...keys);
       continue;
     }
-    // Two new texts at one spot may be two versions of one paragraph.
     if (prefer !== undefined)
       for (const [j, anchor] of anchors)
         if (to[j]!.kind !== "footnote" && born.has(md.indexOf(anchor) + 1) && !used.includes(md.indexOf(anchor) + 1))

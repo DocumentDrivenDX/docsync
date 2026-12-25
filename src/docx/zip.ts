@@ -1,5 +1,3 @@
-// The ZIP container of a .docx, read and written in memory. Entry names are never
-// used as disk paths. An entry that is not replaced keeps its compressed bytes.
 import { crc32, deflateRawSync, inflateRawSync } from "node:zlib";
 import { Refused } from "../markdown.ts";
 
@@ -15,11 +13,14 @@ export interface Entry {
   packed: Uint8Array;
 }
 
+// https://pkware.cachefly.net/webdocs/casestudies/APPNOTE.TXT 4.4.4 bit 3 and 4.4.6
+const DATA_DESCRIPTOR_FLAG = 0x8;
+const DOS_EPOCH_1980_01_01 = 0x00210000;
+
 const damaged = (why: string): never => {
   throw new Refused(`the Word file is damaged, partly written or not supported: ${why}`);
 };
 
-/** Every entry, each one expanded once so that its size and CRC are known good. */
 export function readZip(bytes: Uint8Array, limits = ZIP_LIMITS): Entry[] {
   const data = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   let end = -1;
@@ -87,11 +88,9 @@ export function entryText(entries: Entry[], name: string): string | undefined {
 
 export function newEntry(name: string, text: string): Entry {
   const raw = Buffer.from(text, "utf8");
-  // 1980-01-01, so that the same content gives the same bytes.
-  return { name, method: 8, flags: 0x800, time: 0x00210000, crc: crc32(raw), size: raw.length, packed: deflateRawSync(raw) };
+  return { name, method: 8, flags: 0x800, time: DOS_EPOCH_1980_01_01, crc: crc32(raw), size: raw.length, packed: deflateRawSync(raw) };
 }
 
-/** `entries` with the named parts replaced or added. */
 export function replaceParts(entries: Entry[], parts: Map<string, string>): Entry[] {
   const out = entries.map((e) => {
     const text = parts.get(e.name);
@@ -107,8 +106,7 @@ export function writeZip(entries: Entry[]): Buffer {
   let offset = 0;
   for (const e of entries) {
     const name = Buffer.from(e.name, "utf8");
-    // Sizes go in the header, so no data descriptor follows the data.
-    const flags = e.flags & ~0x8;
+    const flags = e.flags & ~DATA_DESCRIPTOR_FLAG;
     const local = Buffer.alloc(30);
     local.writeUInt32LE(0x04034b50, 0);
     local.writeUInt16LE(20, 4);

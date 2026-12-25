@@ -5,7 +5,7 @@ import { createDocx, toMarkdown } from "../../src/docx/create.ts";
 import { readWord } from "../../src/docx/read.ts";
 import { bindSnapshot } from "../../src/docx/sync.ts";
 import { differences, mdUnits } from "../../src/docx/units.ts";
-import { parsePart, splice } from "../../src/docx/xml.ts";
+import { escapeXml, parsePart, splice } from "../../src/docx/xml.ts";
 import { readZip, writeZip, ZIP_LIMITS } from "../../src/docx/zip.ts";
 import { splitFrontMatter } from "../../src/markdown.ts";
 import { CHAPTER, docx, newEntry, p, part, t } from "./make.ts";
@@ -74,6 +74,17 @@ describe("inline Markdown", () => {
     expect(plain('[@a_b page="*4*"] and snake_case and `*x*`')).toBe('[@a_b page="*4*"] and snake_case and `*x*`');
     expect(plain("a \\* b * c")).toBe("a * b * c");
     expect(parseInline("see[^n1].").filter((a) => a.fn === "n1")).toHaveLength(1);
+  });
+
+  test("the rule of three keeps strong around emphasis as written", () => {
+    const flags = (md: string) => parseInline(md).map((a) => `${a.c}${+a.b}${+a.i}`).join("");
+    expect(flags("**a*b***")).toBe("a10b11");
+    expect(flags(render(parseInline("**a*b***")))).toBe("a10b11");
+  });
+
+  test("characters XML 1.0 cannot hold are dropped before escaping", () => {
+    expect(escapeXml("a\u0001b\uFFFE")).toBe("ab");
+    expect(escapeXml("a\tb\n<&\"")).toBe("a\tb\n&lt;&amp;&quot;");
   });
 
   test("emphasis spellings and nesting compare alike", () => {
