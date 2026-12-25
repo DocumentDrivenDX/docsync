@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readZip, replaceParts, writeZip } from "../../src/docx/zip.ts";
 import { copies, openMarks, readWorkbook } from "../../src/sheet/files.ts";
-import { gridFromTable } from "../../src/sheet/grid.ts";
+import { checkTab, gridFromTable } from "../../src/sheet/grid.ts";
 import { listTabs, patchXlsx, readXlsx, worksheetXml } from "../../src/sheet/xlsx.ts";
 import { workbook, type Cell } from "./make.ts";
 
@@ -158,4 +158,10 @@ describe("xlsx", () => {
     expect(book.notes.join("\n")).toContain("Citations ledger-LAPTOP.xlsx");
     expect(book.notes.join("\n")).not.toContain("Other.xlsx");
   });
+});
+
+test("a worksheet name with a character the sheet services refuse, or none, or over 100 characters, is refused", () => {
+  for (const bad of ["a'b", "a[b", "a:b", "a/b", "a\\b", "a?b", "a*b", "", " a", "x".repeat(101)])
+    expect(() => checkTab(bad)).toThrow("a worksheet name is up to 100 characters");
+  for (const good of ["Citations", "Sheet 2", "x".repeat(100)]) expect(() => checkTab(good)).not.toThrow();
 });

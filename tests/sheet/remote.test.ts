@@ -603,6 +603,19 @@ describe("remote sheets", () => {
       .toThrow(/An earlier batch was sent/);
   });
 
+  test("a live request never puts the token in curl's arguments, and its config file is private", () => {
+    const s = setup("google");
+    const seen = join(s.root, "seen");
+    writeFileSync(join(s.root, "bin", "curl"), `#!/bin/sh\necho "$@" >> "${s.log}"\nfor a; do last="$a"; done\nls -l "$last" | cut -c1-10 > "${seen}.mode"\ncat "$last" > "${seen}.cfg"\nexit 0\n`, { mode: 0o755 });
+    const r = s.run("", "sheet", "bind", "ledger.json", "--google", ID);
+    expect(r.code).toBe(1);
+    const args = readFileSync(s.log, "utf8");
+    expect(args).toContain("--config");
+    expect(args).not.toContain("ya29.test-token");
+    expect(readFileSync(`${seen}.mode`, "utf8").trim()).toBe("-rw-------");
+    expect(readFileSync(`${seen}.cfg`, "utf8")).toContain("Bearer ya29.test-token");
+  });
+
   test("a sheet URL with a backslash is refused before curl runs", () => {
     expect(quoteCurl("C:\\temp\\out")).toBe("\"C:\\\\temp\\\\out\"");
     expect(() => liveTransport().request({
