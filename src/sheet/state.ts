@@ -71,6 +71,8 @@ export function loadSnapshot(root: string, entry: Binding): Snapshot {
   }
   if (snapshot.version !== 1 || typeof snapshot.tab !== "string" || !isTable(snapshot.sheet) || !isTable(snapshot.file))
     throw new Refused(`${path} is not a snapshot this version reads`);
+  if (typeof snapshot.reader === "number" && snapshot.reader > READER)
+    throw new Refused(`${path} was made by reader ${snapshot.reader}, newer than this reader ${READER}; upgrade docsync`);
   if (snapshot.reader !== READER)
     throw new Refused(`${path} was made by reader ${snapshot.reader}, and this is reader ${READER}; bind the ledger again`);
   if (snapshot.tab !== entry.tab) throw new Refused(`${path} and .docsync.json do not name the same worksheet`);
@@ -84,7 +86,8 @@ export function staleReader(root: string, entry: Binding): boolean {
   const text = read(path);
   if (sha256(text) !== entry.syncedRev) return false;
   try {
-    return (JSON.parse(text) as Partial<Snapshot>).reader !== READER;
+    const reader = (JSON.parse(text) as Partial<Snapshot>).reader;
+    return typeof reader !== "number" || reader < READER;
   } catch {
     return false;
   }
