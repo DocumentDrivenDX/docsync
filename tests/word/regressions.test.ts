@@ -226,9 +226,9 @@ describe("changes made of two", () => {
   });
 
   test("one citation is never edited into another that replaced it", () => {
-    const md = "Claim about the quay.[^a]\n\nClaim about the mole.\n\n[^a]: Smith, Harbour Records, vol. 2, p. 41.\n";
+    const md = "Claim about the quay.[^a]\n\nClaim about the mole.\n\n[^a]: Author, Harbour Records, vol. 2, p. 41.\n";
     const s = start(md);
-    const other = "Claim about the quay.\n\nClaim about the mole.[^a]\n\n[^a]: Smith, Harbour Letters, vol. 7, p. 41.\n";
+    const other = "Claim about the quay.\n\nClaim about the mole.[^a]\n\n[^a]: Author, Harbour Letters, vol. 7, p. 41.\n";
     const bytes = createDocx(other);
     const mine = md.replace("p. 41.", "p. 43.");
     for (const prefer of ["ours", "theirs"] as const) {
@@ -239,7 +239,7 @@ describe("changes made of two", () => {
   });
 
   test("a footnote changed on both sides is never combined", () => {
-    const md = "A claim.[^a]\n\n[^a]: Smith, Harbour Records, vol. 2, p. 41.\n";
+    const md = "A claim.[^a]\n\n[^a]: Author, Harbour Records, vol. 2, p. 41.\n";
     const s = start(md);
     const bytes = swap(s.bytes, "vol. 2", "vol. 3", "word/footnotes.xml");
     const mine = md.replace("p. 41", "p. 43");

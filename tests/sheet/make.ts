@@ -121,7 +121,7 @@ export function workbook(sheets: SheetSpec[], options: WorkbookOptions = {}): Bu
     "xl/styles.xml": `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <styleSheet xmlns="${MAIN}"><fonts count="1"><font/></fonts><cellXfs count="5"><xf/><xf/><xf/><xf/><xf numFmtId="0"/></cellXfs></styleSheet>`,
     "xl/comments1.xml": `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<comments xmlns="${MAIN}"><authors><author>Ada</author></authors><commentList><comment ref="H2" authorId="0"><text><t>leave this comment</t></text></comment></commentList></comments>`,
+<comments xmlns="${MAIN}"><authors><author>reviewer-1</author></authors><commentList><comment ref="H2" authorId="0"><text><t>leave this comment</t></text></comment></commentList></comments>`,
   };
   sheets.forEach((_, i) => {
     parts[`xl/worksheets/sheet${i + 1}.xml`] = sheetXml[i]!;
