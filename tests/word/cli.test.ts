@@ -169,6 +169,25 @@ describe("a whole round", () => {
     }
   });
 
+  test("a conflicting edit goes to the side named by prefer on push", () => {
+    const sides: [string[], string, string, string][] = [
+      [[], "git", "rebuilt", "mended"],
+      [["--prefer", "doc"], "doc", "mended", "rebuilt"],
+      [["--prefer", "git"], "git", "rebuilt", "mended"],
+    ];
+    for (const [extra, side, kept, lost] of sides) {
+      const s = setup();
+      s.bind();
+      s.mine("quay was repaired", "quay was rebuilt");
+      s.commit();
+      s.theirs("quay was repaired", "quay was mended");
+      expect(s.ok("push", "chapter.md", "--write", ...extra)).toContain(`conflict resolved for ${side}`);
+      expect(part(readFileSync(s.docx))).toContain(`quay was ${kept}`);
+      expect(part(readFileSync(s.docx))).not.toContain(`quay was ${lost}`);
+      expect(s.md()).toContain("quay was rebuilt");
+    }
+  });
+
   test("a conflicting edit goes to the side recorded when the file was bound", () => {
     const s = setup();
     s.ok("create", "chapter.md", "--word", s.docx);
