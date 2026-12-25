@@ -358,7 +358,8 @@ export function readWord(bytes: Uint8Array, known: KnownNote[] = []): Word {
       continue;
     }
     if (!chars.length) continue;
-    if (/^(toc ?\d|toc heading)/.test(style.name)) continue;
+    const generatedContents = /^(toc ?\d|toc heading)/.test(style.name);
+    if (generatedContents) continue;
     for (const c of chars) if (c.fn !== undefined) referenced.push(c.fn);
     const heading = /^heading ?([1-6])$/.exec(style.name)?.[1] ?? (style.name === "title" ? "1" : undefined);
     const numbered = kid(properties, "w:numPr");

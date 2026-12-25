@@ -13,7 +13,10 @@ export interface Shared {
 
 export function openMarks(path: string): string[] {
   const [dir, name] = [dirname(path), basename(path)];
-  return [`~$${name}`, `~$${name.slice(2)}`, `.~lock.${name}#`].filter((n) => existsSync(join(dir, n)));
+  const wordOwner = `~$${name}`;
+  const wordOwnerWithoutFirstTwoCharacters = `~$${name.slice(2)}`;
+  const libreOfficeLock = `.~lock.${name}#`;
+  return [wordOwner, wordOwnerWithoutFirstTwoCharacters, libreOfficeLock].filter((n) => existsSync(join(dir, n)));
 }
 
 export function copies(path: string): string[] {
