@@ -200,6 +200,55 @@ describe("remote sheets", () => {
     expect(existsSync(s.log)).toBe(false);
   });
 
+  test("binding a Google Sheet again sets this clone's target and leaves the base alone", () => {
+    const s = setup("google");
+    s.ok(googleFixture(values([["c1", "1", "not_checked", "", "", "Ada", ""]])), "sheet", "bind", "ledger.json", "--google", ID, "--name", "cites");
+    s.git("add", "-A");
+    s.git("commit", "-qm", "bind");
+    writeFileSync(join(s.repo, "ledger.json"), readFileSync(join(s.repo, "ledger.json"), "utf8").replace('"chapter": "1"', '"chapter": "2"'));
+    s.git("add", "-A");
+    s.git("commit", "-qm", "chapter");
+    s.git("config", "--local", "--unset-all", "docsync.sheet.cites.target");
+    const fixture = googleFixture(values([["c1", "3", "not_checked", "supported", "", "Ada", ""]]));
+    const state = () => [".docsync.json", ".docsync/sheet/cites.json"].map((file) => readFileSync(join(s.repo, file)));
+    const before = state();
+    const tab = s.run(fixture, "sheet", "bind", "ledger.json", "--google", ID, "--sheet", "Other");
+    expect(tab.code).toBe(1);
+    expect(tab.err).toContain("this ledger is bound to worksheet Citations");
+    const renamed = s.run(fixture, "sheet", "bind", "ledger.json", "--google", ID, "--name", "other");
+    expect(renamed.code).toBe(1);
+    expect(renamed.err).toContain("this ledger is already bound as cites");
+    expect(s.ok(fixture, "sheet", "bind", "ledger.json", "--google", ID, "--sheet", "Citations")).toContain(`this clone will use ${ID} for ledger.json (sheet:cites, worksheet Citations)`);
+    expect(state()).toEqual(before);
+    expect(s.git("config", "--local", "--get", "docsync.sheet.cites.target").trim()).toBe(ID);
+    expect(s.git("status", "--porcelain")).toBe("");
+    expect(existsSync(s.log)).toBe(false);
+  });
+
+  test("binding an Office 365 workbook again sets this clone's target and leaves the base alone", () => {
+    const s = setup("o365");
+    const row = ["c1", "1", "not_checked", "", "", "Ada", ""];
+    s.ok(graphFixture({ formulas: values([row]), values: values([row]) }), "sheet", "bind", "ledger.json", "--o365", "/Documents/ledger.xlsx", "--name", "cites");
+    s.git("add", "-A");
+    s.git("commit", "-qm", "bind");
+    writeFileSync(join(s.repo, "ledger.json"), readFileSync(join(s.repo, "ledger.json"), "utf8").replace('"chapter": "1"', '"chapter": "2"'));
+    s.git("add", "-A");
+    s.git("commit", "-qm", "chapter");
+    s.git("config", "--local", "--unset-all", "docsync.sheet.cites.target");
+    const changed = ["c1", "3", "not_checked", "supported", "", "Ada", ""];
+    const fixture = graphFixture({ formulas: values([changed]), values: values([changed]) });
+    const state = () => [".docsync.json", ".docsync/sheet/cites.json"].map((file) => readFileSync(join(s.repo, file)));
+    const before = state();
+    const tab = s.run(fixture, "sheet", "bind", "ledger.json", "--o365", "/Documents/ledger.xlsx", "--sheet", "Other");
+    expect(tab.code).toBe(1);
+    expect(tab.err).toContain("this ledger is bound to worksheet Citations");
+    expect(s.ok(fixture, "sheet", "bind", "ledger.json", "--o365", "/Documents/ledger.xlsx")).toContain("this clone will use /Documents/ledger.xlsx for ledger.json (sheet:cites, worksheet Citations)");
+    expect(state()).toEqual(before);
+    expect(s.git("config", "--local", "--get", "docsync.sheet.cites.target").trim()).toBe("/Documents/ledger.xlsx");
+    expect(s.git("status", "--porcelain")).toBe("");
+    expect(existsSync(s.log)).toBe(false);
+  });
+
   test("a reply that is not the recorded shape writes nothing", () => {
     const s = setup("google");
     const dir = mkdtempSync(join(tmpdir(), "docsync-bad-"));
