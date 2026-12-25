@@ -199,3 +199,8 @@ describe("create and read", () => {
     expect(() => readWord(docx("", { "word/document.xml": strict }))).toThrow("does not read");
   });
 });
+
+test("a generated table of contents is not read as the author's text", () => {
+  const bytes = docx(p(t("Harbours 3"), "TOC1") + p(t("Moles 4"), "TOC2") + p(t("The text.")));
+  expect(readWord(bytes).units.map((u) => u.text)).toEqual(["The text."]);
+});

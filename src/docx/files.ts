@@ -1,4 +1,3 @@
-// The Word file as it sits in a folder that a sync service may be changing.
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, extname, join } from "node:path";
 import { createHash, randomBytes } from "node:crypto";
@@ -12,14 +11,14 @@ export interface Shared {
   notes: string[];
 }
 
-/** Files that say an editor on this machine, or one sharing the folder, has the document open. */
 export function openMarks(path: string): string[] {
   const [dir, name] = [dirname(path), basename(path)];
-  // Word drops the first two characters of a longer name from its owner file.
-  return [`~$${name}`, `~$${name.slice(2)}`, `.~lock.${name}#`].filter((n) => existsSync(join(dir, n)));
+  const wordOwner = `~$${name}`;
+  const wordOwnerWithoutFirstTwoCharacters = `~$${name.slice(2)}`;
+  const libreOfficeLock = `.~lock.${name}#`;
+  return [wordOwner, wordOwnerWithoutFirstTwoCharacters, libreOfficeLock].filter((n) => existsSync(join(dir, n)));
 }
 
-/** Other .docx files here whose names suggest a copy a sync service or a person made of this one. */
 export function copies(path: string): string[] {
   const name = basename(path);
   const stem = name.slice(0, name.length - extname(name).length).toLowerCase();
@@ -61,11 +60,6 @@ export function readShared(path: string): Shared {
   return { bytes, sha: digest(bytes), notes };
 }
 
-/**
- * Replaces the Word file with `bytes` if it is still the file that was read. The
- * old file is first copied into `backups`. The new one is written beside it and
- * renamed over it, so a reader never sees half a file. Returns the copy's path.
- */
 export function replaceShared(path: string, bytes: Uint8Array, expected: string, backups: string): string {
   const check = () => {
     const marks = openMarks(path);

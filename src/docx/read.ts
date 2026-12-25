@@ -1,5 +1,3 @@
-// A .docx as a list of units, each the Markdown of one block, with the place in the
-// XML of every character so that a patch can change just those.
 import { likeness } from "../align.ts";
 import { ratio } from "../difflib.ts";
 import { Refused } from "../markdown.ts";
@@ -8,25 +6,21 @@ import { type Atom, render, visible } from "./inline.ts";
 import { kid, kids, type Node, parsePart, textOf, walk } from "./xml.ts";
 import { entryText, type Entry, readZip } from "./zip.ts";
 
-/** Raised when a change to how a .docx is read would make old snapshots wrong. */
 export const READER = 1;
 
 export type UnitKind = "heading" | "paragraph" | "quote" | "item" | "row" | "footnote";
 
 export interface Unit {
   kind: UnitKind;
-  /** Markdown without any block prefix. For a row, "". */
   text: string;
   cells?: string[];
   level?: number;
   ordered?: boolean;
-  /** Which table a row is in, counted from 0. */
   table?: number;
   label?: string;
   noteId?: string;
 }
 
-/** One character of a paragraph: where it sits in a text element, or nowhere editable. */
 export interface Char extends Atom {
   at?: { t: Node; offset: number; run: Node };
 }
@@ -38,12 +32,9 @@ export interface Para {
 
 export interface Place {
   part: "word/document.xml" | "word/footnotes.xml";
-  /** The paragraph, or the table row. */
   node: Node;
-  /** For a row, its table. */
   table?: Node;
   paras: Para[];
-  /** Why push must not edit this unit, when it must not. */
   locked?: string;
 }
 
@@ -61,32 +52,25 @@ export interface Word {
   units: Unit[];
   places: Place[];
   styles: Map<string, Style>;
-  /** The paragraphs, tables and footnotes left out of `units`, each with how many units come before it. */
   unread: { text: string; after: number }[];
-  /** What a person should know: pending changes, content left out. */
   notes: string[];
 }
 
 const NAMESPACE = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 const REVISION_OUT = new Set(["w:ins", "w:moveTo"]);
 const REVISION_KEPT = new Set(["w:del", "w:moveFrom"]);
-/** Elements of a paragraph that hold no text of their own. */
 const MARKS = /^w:(pPr|proofErr|bookmark(Start|End)|comment(RangeStart|RangeEnd)|perm(Start|End)|move(From|To)Range(Start|End)|customXml\w*Range(Start|End)|sdtPr|sdtEndPr|smartTagPr|customXmlPr)$/;
 const TRANSPARENT = new Set(["w:smartTag", "w:customXml", "w:dir", "w:bdo"]);
-/** Content that stays in place while the text around it is synced. */
 const OBJECTS = new Set(["w:drawing", "w:pict", "w:object"]);
 const CURLY: Record<string, string> = { "“": '"', "”": '"', "‘": "'", "’": "'" };
-/** Paragraphs in this style are written by `create` for blocks Word cannot edit safely. */
 export const FIXED_STYLE = "docsync fixed";
 
 const toggled = (e: Node | undefined) => (e ? !["0", "false", "off", "none"].includes(e.attrs["w:val"] ?? "") : undefined);
 
-/** True when an element holds words that leaving it out would lose. */
 const holdsText = (n: Node) => [...walk(n)].some((x) => ["w:t", "w:delText", "m:t", "w:sym"].includes(x.name));
 const isObject = (n: Node) =>
   OBJECTS.has(n.name) || (n.name === "mc:AlternateContent" && [...walk(n)].some((x) => OBJECTS.has(x.name)));
 
-/** Every word in an element, for knowing what is in content left unread. */
 const allText = (n: Node): string =>
   n.name === "w:t" || n.name === "w:delText" || n.name === "m:t"
     ? textOf(n)
@@ -97,7 +81,6 @@ const allText = (n: Node): string =>
 interface Context {
   styles: Map<string, Style>;
   rels: Map<string, string>;
-  /** Word's footnote ID to the Markdown label. */
   labels: Map<string, string>;
 }
 
@@ -105,9 +88,7 @@ interface Read {
   chars: Char[];
   pending: number;
   locked?: string;
-  /** Content with no Markdown form that makes the whole paragraph unreadable. */
   opaque?: string;
-  /** Pictures and the like, which stay in place. */
   objects: number;
   notes: string[];
 }
@@ -118,7 +99,6 @@ function readParagraph(p: Node, context: Context): Read {
   const lock = (why: string) => (out.locked ??= why);
   const add = (c: string, run: Node, style: { b: boolean; i: boolean }, href?: string, at?: Char["at"]) =>
     out.chars.push({ c, ...style, ...(href === undefined ? {} : { href }), ...(at ? { at } : {}) });
-  /** Bold or italic from the run itself, or else from its character style. */
   const styled = (properties: Node | undefined, key: "b" | "i") => {
     const own = toggled(kid(properties, `w:${key}`));
     if (own !== undefined) return own;
@@ -194,13 +174,11 @@ function readParagraph(p: Node, context: Context): Read {
   return out;
 }
 
-/** Word's autocorrect curls quotation marks; inside a marker they are syntax. */
 function straightenMarkers(chars: Char[]): void {
   const plain = chars.map((c) => (c.fn === undefined ? c.c : "\u0000")).join("");
   const straight = plain.replace(/[“”‘’]/g, (c) => CURLY[c]!);
   for (const [a, b] of markerSpans(straight))
     for (let k = a; k < b; k++) {
-      // Only attribute values and syntax: curly marks inside a value are the author's words.
       if (CURLY[plain[k]!] && /(=\s*|\{)$/.test(straight.slice(a, k))) {
         const close = plain.slice(k + 1, b).search(/[“”"](?=\s*[;\]}]|\s+[\w-]+=|\s+[.#])/);
         chars[k]!.c = '"';
@@ -209,7 +187,6 @@ function straightenMarkers(chars: Char[]): void {
     }
 }
 
-/** Space at either end is not part of a Markdown block. */
 const trimmed = (chars: Char[]): Char[] => {
   let a = 0;
   let b = chars.length;
@@ -218,13 +195,11 @@ const trimmed = (chars: Char[]): Char[] => {
   return chars.slice(a, b);
 };
 
-/** The elements named, looking through content controls and other wrappers. */
 function* within(node: Node, names: string[], tracked: { pending: number } = { pending: 0 }): Generator<Node> {
   for (const c of kids(node)) {
     if (names.includes(c.name)) yield c;
     else if (c.name === "w:sdt") {
       const content = kid(c, "w:sdtContent");
-      // A generated table of contents is not the author's text.
       if (content && !kid(kid(c, "w:sdtPr"), "w:docPartObj")) yield* within(content, names, tracked);
     } else if (c.name === "w:customXml") yield* within(c, names, tracked);
     else if (c.name === "w:ins" || c.name === "w:moveTo") tracked.pending++;
@@ -237,12 +212,10 @@ function* within(node: Node, names: string[], tracked: { pending: number } = { p
 
 const bodyBlocks = (node: Node, tracked?: { pending: number }) => within(node, ["w:p", "w:tbl"], tracked);
 
-/** A footnote the base already knows, so that it keeps its label. */
 export interface KnownNote {
   noteId?: string;
   label: string;
   text: string;
-  /** The words before its reference, and the whole block that cites it. */
   before?: string;
   block?: string;
 }
@@ -287,7 +260,6 @@ export function readWord(bytes: Uint8Array, known: KnownNote[] = []): Word {
   }
   const rels = new Map<string, string>();
   const relRoot = part("word/_rels/document.xml.rels");
-  // Targets are only ever read back as text; nothing is fetched or opened.
   for (const r of relRoot ? kids(relRoot, "Relationship") : [])
     if (r.attrs.TargetMode === "External") rels.set(r.attrs.Id ?? "", r.attrs.Target ?? "");
 
@@ -298,14 +270,12 @@ export function readWord(bytes: Uint8Array, known: KnownNote[] = []): Word {
   let pending = 0;
   const notes: string[] = [];
 
-  // Footnotes are read first, so that each has its label before the body names it.
   const context: Context = { styles, rels: new Map(), labels: new Map() };
   const footRels = part("word/_rels/footnotes.xml.rels");
   for (const r of footRels ? kids(footRels, "Relationship") : [])
     if (r.attrs.TargetMode === "External") context.rels.set(r.attrs.Id ?? "", r.attrs.Target ?? "");
   const foot = part("word/footnotes.xml");
   const found: { id: string; unit: Unit; place: Place }[] = [];
-  /** Footnotes left unread, which the body must still name. */
   const closed: { id: string; unit: Unit }[] = [];
   const markdown = (chars: Char[]) =>
     render(chars, () => leave("formatting that Markdown cannot show, in a paragraph read as plain text"));
@@ -388,7 +358,8 @@ export function readWord(bytes: Uint8Array, known: KnownNote[] = []): Word {
       continue;
     }
     if (!chars.length) continue;
-    if (/^(toc ?\d|toc heading)/.test(style.name)) continue;
+    const generatedContents = /^(toc ?\d|toc heading)/.test(style.name);
+    if (generatedContents) continue;
     for (const c of chars) if (c.fn !== undefined) referenced.push(c.fn);
     const heading = /^heading ?([1-6])$/.exec(style.name)?.[1] ?? (style.name === "title" ? "1" : undefined);
     const numbered = kid(properties, "w:numPr");
@@ -405,8 +376,6 @@ export function readWord(bytes: Uint8Array, known: KnownNote[] = []): Word {
     units.push(unit);
     places.push({ part: "word/document.xml", node: block, paras: [{ node: block, chars }], ...(read.locked ? { locked: read.locked } : {}) });
   }
-  // Footnotes follow the body, in the order the body refers to them. A reference
-  // from a paragraph left unread still keeps its footnote.
   for (const n of walk(body)) {
     const label = n.name === "w:footnoteReference" ? bodyContext.labels.get(n.attrs["w:id"] ?? "") : undefined;
     if (label !== undefined && !referenced.includes(label)) referenced.push(label);
@@ -428,7 +397,6 @@ export function readWord(bytes: Uint8Array, known: KnownNote[] = []): Word {
 }
 
 interface Citations {
-  /** For each footnote ID, the words before its reference and its paragraph. */
   of: Map<string, { before: string; block: string }>;
   paragraphs: string[];
 }
@@ -452,7 +420,6 @@ function citations(body: Node | undefined): Citations {
   return out;
 }
 
-/** True when two footnotes are cited after the same words. */
 function citedAlike(a: string | undefined, b: string | undefined): boolean {
   if (a === undefined || b === undefined) return false;
   const tail = (text: string) => (text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).slice(-6);
@@ -460,11 +427,6 @@ function citedAlike(a: string | undefined, b: string | undefined): boolean {
   return ratio(x, y) >= 0.6;
 }
 
-/**
- * Give each footnote the label the base knows it by, or a new one. Citations
- * look much alike, so a footnote whose words changed is only taken to be an old
- * one when it is cited at the same place.
- */
 function labelNotes(units: Unit[], known: KnownNote[], cited: Citations): void {
   const free = new Set(known);
   const take = (u: Unit, k: KnownNote) => {
@@ -474,7 +436,6 @@ function labelNotes(units: Unit[], known: KnownNote[], cited: Citations): void {
   const words = (md: string) => visible(md);
   const here = (u: Unit) => cited.of.get(u.noteId ?? "")?.before;
   const closeness = new Map<string, number>();
-  /** True when no other paragraph is more like the one that cited the old note. */
   const sameParagraph = (k: KnownNote, u: Unit) => {
     const at = cited.of.get(u.noteId ?? "")?.block;
     if (k.block === undefined || at === undefined) return false;
@@ -487,7 +448,6 @@ function labelNotes(units: Unit[], known: KnownNote[], cited: Citations): void {
     return mine >= 0.6 && mine >= best;
   };
   const unchanged = (x: KnownNote, u: Unit) => words(x.text) === words(u.text);
-  // Among equal notes, as with a repeated "Ibid.", the place cited decides.
   for (const alike of [
     (x: KnownNote, u: Unit) => citedAlike(x.before, here(u)) && x.noteId === u.noteId,
     (x: KnownNote, u: Unit) => citedAlike(x.before, here(u)),
@@ -505,7 +465,6 @@ function labelNotes(units: Unit[], known: KnownNote[], cited: Citations): void {
     let score = 0.5;
     for (const k of free) {
       if (!citedAlike(k.before, here(u)) || !sameParagraph(k, u)) continue;
-      // Word may renumber notes, so an equal ID only breaks a near tie.
       const s = likeness(words(k.text), words(u.text)) + (k.noteId === u.noteId ? 0.05 : 0);
       if (s > score) [best, score] = [k, s];
     }

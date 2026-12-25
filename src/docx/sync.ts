@@ -1,4 +1,3 @@
-// Pull and push: what each does is worked out in full before anything is written.
 import { markerSpans } from "../markers.ts";
 import { Refused } from "../markdown.ts";
 import { Conflicted, merge3, type Side } from "../merge.ts";
@@ -9,10 +8,8 @@ import type { Snapshot } from "./state.ts";
 import { align, bare, broughtBack, carry, differences, entangled, hidden, mdUnits, places, sameContent, shape, stillReads, wordsOf } from "./units.ts";
 import { splice } from "./xml.ts";
 
-/** The units the base's Markdown says: the base of both sides. */
 export const baseUnits = (snapshot: Snapshot): Unit[] => mdUnits(snapshot.markdown).map(bare);
 
-/** Where each footnote is cited: the words before its reference, and its whole block. */
 function citedAt(units: Unit[]): Map<string, { before: string; block: string }> {
   const out = new Map<string, { before: string; block: string }>();
   for (const u of units) {
@@ -34,13 +31,11 @@ const knownNotes = (units: Unit[], ids: Record<string, string>) => {
     .map((u) => ({ label: u.label!, text: u.text, noteId: ids[u.label!] ?? u.noteId, ...cited.get(u.label!) }));
 };
 
-/** The labels the base knows its footnotes by. */
 export const known = (snapshot: Snapshot) => knownNotes(baseUnits(snapshot), snapshot.noteIds);
 
 const noteIds = (units: Unit[]) =>
   Object.fromEntries(units.flatMap((u) => (u.kind === "footnote" && u.noteId !== undefined ? [[u.label!, u.noteId]] : [])));
 
-/** Reads a .docx for a first binding, labelling its footnotes as the Markdown does. */
 export function bindSnapshot(body: string, bytes: Uint8Array, sha: string): { snapshot: Snapshot; word: Word } {
   const md = mdUnits(body);
   const labels = md.filter((u) => u.kind === "footnote").map((u) => ({ label: u.label!, text: u.text }));
@@ -54,14 +49,12 @@ export function bindSnapshot(body: string, bytes: Uint8Array, sha: string): { sn
 
 const markersOf = (md: string): string[] => markerSpans(md).map(([a, b]) => md.slice(a, b));
 
-/** Every citation, footnote reference and attribute list that an edit takes away or brings. */
 export function markerChanges(before: string, after: string): string[] {
   const count = new Map<string, number>();
   for (const m of markersOf(before)) count.set(m, (count.get(m) ?? 0) - 1);
   for (const m of markersOf(after)) count.set(m, (count.get(m) ?? 0) + 1);
   const report = [...count].flatMap(([m, n]) =>
     n ? [`marker ${n < 0 ? "removed or changed" : "added or changed"}: ${m}${Math.abs(n) > 1 ? ` (×${Math.abs(n)})` : ""}`] : []);
-  // A marker can keep its count and still move to another block.
   const [a, b] = [mdUnits(before), mdUnits(after)];
   const where = (units: Unit[]) =>
     new Map(units.flatMap((u, k) => markersOf(u.cells?.join(" ") ?? u.text).map((m) => [m, k] as const)));
@@ -69,7 +62,6 @@ export function markerChanges(before: string, after: string): string[] {
   const now = where(b);
   for (const [m, k] of where(a))
     if (!count.get(m) && now.has(m) && paired.has(k) && paired.get(k) !== now.get(m)) report.push(`marker moved to another block: ${m}`);
-  // Brackets or braces that were a marker and no longer parse leave a stray citation key.
   for (const u of b) {
     let rest = u.cells?.join(" ") ?? u.text;
     for (const [x, y] of markerSpans(rest).reverse()) rest = rest.slice(0, x) + rest.slice(y);
@@ -78,11 +70,6 @@ export function markerChanges(before: string, after: string): string[] {
   return report;
 }
 
-/**
- * Why `word` looks like a copy that an editor saved without its structure, or
- * undefined. Writing from such a copy would strip the Markdown file, and writing
- * into it would sync with a damaged document.
- */
 export function lostStructure(base: Unit[], word: Unit[]): string | undefined {
   const notes = (list: Unit[]) => list.filter((u) => u.kind === "footnote").length;
   const [before, after] = [notes(base), notes(word)];
@@ -99,9 +86,7 @@ export function lostStructure(base: Unit[], word: Unit[]): string | undefined {
 }
 
 export interface Pulled {
-  /** Set when the Word file looks to have lost its structure. */
   lost?: string;
-  /** The new body of the Markdown file. */
   body: string;
   snapshot: Snapshot;
   report: string[];
@@ -111,12 +96,8 @@ export function pull(snapshot: Snapshot, body: string, bytes: Uint8Array, sha: s
   const word = readWord(bytes, known(snapshot));
   const old = baseUnits(snapshot);
   const unread = word.unread;
-  // The base takes Word's changes alone; the file takes them beside its own.
   let base = carry(snapshot.markdown, old, word.units, { unread });
   let file = body === snapshot.markdown ? base : carry(body, old, word.units, { unread, prefer, skip: base.left });
-  // What the file could not take keeps its old base, and what the base then
-  // holds back is held back in the file too. Each set only grows, so this ends.
-  // The reasons are those of the first attempt; later ones only say "left".
   const first = [...base.report, ...file.report];
   if (body === snapshot.markdown) file = base;
   else
@@ -145,18 +126,14 @@ export function pull(snapshot: Snapshot, body: string, bytes: Uint8Array, sha: s
 }
 
 export interface Pushed {
-  /** Set when the Word file looks to have lost its structure. */
   lost?: string;
-  /** The new .docx, or undefined when it needs no change. */
   docx?: Buffer;
   snapshot: Snapshot;
-  /** Each change to the Word file's words. */
   changes: string[];
   report: string[];
 }
 
 export function push(snapshot: Snapshot, body: string, bytes: Uint8Array, prefer: Side): Pushed {
-  // As in `carry`: what is entangled with a refused change is held back too.
   const held = new Set<string>();
   const base = baseUnits(snapshot);
   const file = mdUnits(body);
@@ -179,10 +156,8 @@ function plan(snapshot: Snapshot, body: string, bytes: Uint8Array, prefer: Side,
   let partial = false;
   const change = align(old, file);
   const { mapping, moved } = change;
-  // Which Word block each base block is decides what gets overwritten.
   const inWord = align(old, word.units, false).mapping;
   let edits: PartEdit[] = [];
-  /** What the patched file must read as: each unit of `word`, with what follows it. */
   const result = word.units.map((u) => ({ unit: u as Unit | undefined, after: [] as Unit[] }));
   const winner = prefer === "ours" ? "git" : "doc";
   const show = (u: Unit) => `"${wordsOf(u).slice(0, 60)}"`;
@@ -210,7 +185,6 @@ function plan(snapshot: Snapshot, body: string, bytes: Uint8Array, prefer: Side,
     const there = word.units[d]!;
     if (sameContent(there, now)) continue;
     try {
-      // A citation made of both sides' words could name a page neither side meant.
       if (was.kind === "footnote" && !sameContent(there, was))
         throw new Refused(`the footnote changed on both sides; Word has "${wordsOf(there)}"`);
       const conflicts: string[] = [];
@@ -239,18 +213,15 @@ function plan(snapshot: Snapshot, body: string, bytes: Uint8Array, prefer: Side,
     }
   }
 
-  // Blocks made in Word since the base, which a new file block may already match.
   const paired = new Set(inWord.values());
   const born = new Set(word.units.flatMap((_, d) => (paired.has(d) ? [] : [d])));
   const back = new Map([...mapping].map(([i, j]) => [j, i]));
-  /** The Word unit each file block is, or follows. */
   const placed = new Map<number, number>();
   for (const [i, j] of mapping) {
     const d = inWord.get(i);
     if (d !== undefined && !moved.has(i)) placed.set(j, d);
   }
 
-  // What leaves one place and what arrives there are written together or not at all.
   for (const place of places(old, file, change)) {
     const here: PartEdit[] = [];
     const planned: (() => void)[] = [];
@@ -280,12 +251,10 @@ function plan(snapshot: Snapshot, body: string, bytes: Uint8Array, prefer: Side,
           if (anchor === undefined && !back.has(k)) break;
         }
         if (anchor === undefined) throw new Refused("nothing before it is in the Word file");
-        // Rows join only the table their own rows are in.
         if (now.kind === "row" && !(file[j - 1]?.kind === "row" && file[j - 1]!.table === now.table))
           throw new Refused("a new table is added in Word");
         here.push({ ...insertUnit(word, anchor, now), part: "word/document.xml" });
         const at = anchor;
-        // A new row is in the Word table of the row it follows.
         const written = now.kind === "row" ? { ...now, table: word.units[at]!.table } : now;
         planned.push(() => result[at]!.after.push(written));
         placed.set(j, anchor);
@@ -299,7 +268,6 @@ function plan(snapshot: Snapshot, body: string, bytes: Uint8Array, prefer: Side,
           continue;
         }
         const there = word.units[d]!;
-        // A co-author's edit is never deleted, whichever side wins conflicts.
         if (!sameContent(there, old[i]!)) throw new Refused(`it was edited in Word, to "${wordsOf(there)}", and that text stays`);
         here.push({ ...deleteUnit(word.places[d]!, there, word.parts.get(word.places[d]!.part)!.text), part: word.places[d]!.part });
         planned.push(() => (result[d]!.unit = undefined));
@@ -326,7 +294,6 @@ function plan(snapshot: Snapshot, body: string, bytes: Uint8Array, prefer: Side,
   const applied = [...mapping.keys()].map(String).concat(change.added.map((j) => `+${j}`)).filter((k) => !skip.has(k));
   report.push(...broughtBack(old, file, change, applied, old.filter((u, i) => !inWord.has(i)), "Word's side"));
   const lost = lostStructure(old, word.units);
-  // The base moves toward the file for what was carried, and only for that.
   let markdown = body;
   if (partial) {
     const carried = carry(snapshot.markdown, old, file.map(bare), { skip });
@@ -342,14 +309,12 @@ function plan(snapshot: Snapshot, body: string, bytes: Uint8Array, prefer: Side,
   return { refused: skip, finish };
 }
 
-/** How many places in the body would have one table directly after another. */
 function joinedTables(word: Word, edits: PartEdit[]): number {
   const main = "word/document.xml";
   const xml = splice(word.parts.get(main)!.text, edits.filter((e) => e.part === main));
   return xml.match(/<\/w:tbl>\s*<w:tbl[ >]/g)?.length ?? 0;
 }
 
-/** Reads the result back: the changed blocks must read as intended and the rest as before. */
 function verify(docx: Buffer, expected: Unit[]): void {
   const got = readWord(docx, knownNotes(expected, {})).units;
   const text = (list: Unit[]) => list.filter((u) => u.kind !== "footnote");

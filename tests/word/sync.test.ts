@@ -347,3 +347,28 @@ describe("a copy that lost its structure", () => {
     expect(lostStructure(structured(8), flatten(structured(8), 3))).toBeUndefined();
   });
 });
+
+describe("deleting a paragraph", () => {
+  const three = (middle: string) => docx(p(t("One.")) + p(middle) + p(t("Three.")));
+  const deleteMiddle = (bytes: Buffer) => {
+    const s = start("One.\n\nTwo.\n\nThree.\n", bytes);
+    return push(s.snapshot, "One.\n\nThree.\n", bytes, "ours");
+  };
+
+  test("Word's _GoBack bookmark goes with the paragraph", () => {
+    const out = deleteMiddle(three('<w:bookmarkStart w:id="0" w:name="_GoBack"/>' + t("Two.") + '<w:bookmarkEnd w:id="0"/>'));
+    expect(out.report).toEqual([]);
+    expect(part(out.docx!)).not.toContain("Two.");
+  });
+
+  test("another bookmark, or half of _GoBack, keeps the paragraph", () => {
+    for (const middle of [
+      '<w:bookmarkStart w:id="0" w:name="here"/>' + t("Two.") + '<w:bookmarkEnd w:id="0"/>',
+      '<w:bookmarkStart w:id="0" w:name="_GoBack"/>' + t("Two."),
+    ]) {
+      const out = deleteMiddle(three(middle));
+      expect(out.report.join()).toContain("bookmark");
+      if (out.docx) expect(part(out.docx)).toContain("Two.");
+    }
+  });
+});
