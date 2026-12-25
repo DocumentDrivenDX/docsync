@@ -1,5 +1,3 @@
-// What a Word binding keeps: the base snapshot, which is committed, and the path
-// of the .docx on this machine, which is not.
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { type Binding, git, read, saveBinding, sha256, tryGit, writeInRepo } from "../binding.ts";
@@ -11,9 +9,7 @@ export const TOOL = "word";
 export interface Snapshot {
   version: 1;
   reader: number;
-  /** What both sides last agreed on. Its blocks are the base of each side. */
   markdown: string;
-  /** Word's ID for each footnote label, to help tell footnotes apart. */
   noteIds: Record<string, string>;
   docxSha256: string;
 }
@@ -49,7 +45,6 @@ export function loadSnapshot(root: string, entry: Binding): Snapshot {
   return snapshot;
 }
 
-/** Writes the snapshot and the binding that names it. */
 export function saveState(root: string, entry: Omit<Binding, "syncedRev" | "baseSha256">, snapshot: Snapshot): void {
   const text = serialize(snapshot);
   writeInRepo(root, snapshotPath(checkName(entry.origin.slice(5))), text);
@@ -60,7 +55,6 @@ export const setLocation = (root: string, name: string, docx: string) => {
   git(root, "config", "--local", `docsync.${name}.path`, docx);
 };
 
-/** The path comes only from this clone's own git configuration. */
 export function location(root: string, name: string): string {
   const r = tryGit(root, "config", "--local", "--get", `docsync.${name}.path`);
   if (!r.ok || !r.out.trim())
@@ -68,7 +62,6 @@ export function location(root: string, name: string): string {
   return r.out.replace(/\n$/, "");
 }
 
-/** Copies of replaced files stay inside .git, out of the synced folder and the tree. */
 export function backupDir(root: string): string {
   return resolve(root, git(root, "rev-parse", "--git-path", "docsync-backups").replace(/\n$/, ""));
 }

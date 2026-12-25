@@ -1,5 +1,3 @@
-// Changes to a .docx, made as replacements of ranges in its XML. Whatever is not
-// replaced stays byte for byte. A change with no certain form is refused.
 import { opcodes } from "../difflib.ts";
 import { Refused } from "../markdown.ts";
 import { type Atom, parseInline } from "./inline.ts";
@@ -15,7 +13,6 @@ interface Token {
   to: number;
 }
 
-/** Words, runs of space, single other characters and footnote references. */
 function tokens(atoms: Atom[]): Token[] {
   const plain = atoms.map((a) => (a.fn === undefined ? a.c : "\u0000")).join("");
   return [...plain.matchAll(/\s+|[\p{L}\p{N}\p{M}]+|\u0000|[^]/gu)].map((m) => {
@@ -28,16 +25,13 @@ function tokens(atoms: Atom[]): Token[] {
 
 const space = (a: Atom) => a.fn === undefined && /^\s$/.test(a.c);
 const alike = (a: Atom, b: Atom) => a.b === b.b && a.i === b.i && a.href === b.href;
-/** Formatting on a space shows nothing. */
 const sameStyle = (a: Atom, b: Atom) => space(a) || space(b) || alike(a, b);
 
-/** Text a .docx cannot take. */
 function refuseUnwritable(md: string): void {
   if (md.includes("<!--")) throw new Refused("it holds an HTML comment, which co-authors would see");
   if (/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(md)) throw new Refused("it holds a control character");
 }
 
-/** The splices that turn the characters of one paragraph into what `goal` means. */
 function editParagraph(chars: Char[], current: string, goal: string): Splice[] {
   refuseUnwritable(goal);
   const read = parseInline(current);
@@ -46,7 +40,6 @@ function editParagraph(chars: Char[], current: string, goal: string): Splice[] {
     throw new Refused("the paragraph holds text Markdown reads another way, such as a written-out link");
   const next = parseInline(goal);
   const [a, b] = [tokens(chars), tokens(next)];
-  /** For each text element: characters to drop, and text to put before an offset. */
   const touched = new Map<Node, { drop: Set<number>; put: Map<number, string> }>();
   const edit = (t: Node) => touched.get(t) ?? (touched.set(t, { drop: new Set(), put: new Map() }), touched.get(t)!);
   for (const [tag, a1, a2, b1, b2] of opcodes(a.map((t) => t.key), b.map((t) => t.key))) {
@@ -68,7 +61,6 @@ function editParagraph(chars: Char[], current: string, goal: string): Splice[] {
     if (gone.some((c) => c.fn !== undefined) || add.some((c) => c.fn !== undefined))
       throw new Refused("a footnote reference was added, removed or moved");
     if (gone.some((c) => !c.at)) throw new Refused("the change touches a tab, a line break or other text docsync cannot edit");
-    // New words go only into a run formatted as they are, whatever its own character is.
     const fits = (host: Char | undefined) => Boolean(host?.at) && add.every((c) => space(c) || alike(c, host!));
     const text = add.map((c) => c.c).join("");
     if (gone.length) {
@@ -120,7 +112,6 @@ export function deleteUnit(place: Place, unit: Unit, source: string): Splice {
   if (unit.kind === "footnote") throw new Refused("removing a footnote is done in Word");
   if (place.locked) throw new Refused(`it holds ${place.locked}`);
   const all = [...walk(place.node)];
-  // Word's own "last edit" bookmark goes with its paragraph when both its ends are there.
   const goBack = new Set(all.filter((n) => n.name === "w:bookmarkStart" && n.attrs["w:name"] === "_GoBack").map((n) => n.attrs["w:id"]));
   const ends = new Set(all.filter((n) => n.name === "w:bookmarkEnd").map((n) => n.attrs["w:id"]));
   for (const n of all) {
@@ -136,7 +127,6 @@ export function deleteUnit(place: Place, unit: Unit, source: string): Splice {
   return { start: place.node.start, end: place.node.end, text: "" };
 }
 
-/** Runs for new text. */
 export function runs(atoms: Atom[]): string {
   let out = "";
   for (let k = 0; k < atoms.length; ) {
@@ -156,7 +146,6 @@ function newAtoms(md: string): Atom[] {
   return atoms;
 }
 
-/** A paragraph's properties, without what belongs only to the paragraph it came from. */
 function propertiesOf(source: string, p: Node): string {
   const pPr = kid(p, "w:pPr");
   if (!pPr) return "";
@@ -164,7 +153,6 @@ function propertiesOf(source: string, p: Node): string {
   return keep.length ? `<w:pPr>${keep.map((c) => source.slice(c.start, c.end)).join("")}</w:pPr>` : "";
 }
 
-/** The XML of a new block that follows `anchor`, and where it goes. */
 export function insertUnit(word: Word, anchor: number, unit: Unit): Splice {
   const source = word.parts.get("word/document.xml")!.text;
   const place = word.places[anchor]!;
@@ -186,7 +174,6 @@ export function insertUnit(word: Word, anchor: number, unit: Unit): Splice {
   const sameKind = (u: Unit) =>
     u.kind === unit.kind && (unit.kind !== "heading" || u.level === unit.level) &&
     (unit.kind !== "item" || Boolean(u.ordered) === Boolean(unit.ordered));
-  // The nearest block of the same kind lends its paragraph properties.
   const donor = word.units
     .map((u, k) => ({ u, k }))
     .filter(({ u, k }) => sameKind(u) && word.places[k]!.part === "word/document.xml")
@@ -208,7 +195,6 @@ export interface PartEdit extends Splice {
   part: Place["part"];
 }
 
-/** The .docx with the edits made. */
 export function patched(word: Word, edits: PartEdit[]): Buffer {
   const parts = new Map<string, string>();
   for (const part of new Set(edits.map((e) => e.part)))
