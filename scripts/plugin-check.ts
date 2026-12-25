@@ -1,12 +1,3 @@
-// Installs the plugin from a marketplace into a fresh HOME and
-// CLAUDE_CONFIG_DIR with no bun on the search path, then lets the plugin set
-// itself up and run. The marketplace is a local directory laid out like
-// DocumentDrivenDX/plugins and filled by the publish script, or the checkout
-// named on the command line. The Claude command-line tool is a test harness
-// only; it signs in nowhere and makes no model call. Nothing is published.
-//   sh scripts/dev.sh plugin-check [<DocumentDrivenDX/plugins checkout>]
-// Setup fetches the pinned Bun from the npm registry. DOCSYNC_BUN_ARCHIVE may
-// name a local copy of that archive instead.
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
@@ -25,8 +16,6 @@ if (!claude) {
   console.error("plugin-check: the claude command is not on the search path, so nothing was checked.");
   process.exit(4);
 }
-// A minimal environment: no credentials or settings from the caller's session,
-// and a search path that holds only the system's own tools.
 const env: Record<string, string> = {
   PATH: "/usr/bin:/bin:/usr/sbin:/sbin", HOME: home, CLAUDE_CONFIG_DIR: config, TMPDIR: tmpdir(),
   CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1", DISABLE_AUTOUPDATER: "1", DISABLE_TELEMETRY: "1",
@@ -53,7 +42,6 @@ let front: string;
 if (process.argv[2]) {
   front = resolve(process.argv[2]);
 } else {
-  // A local stand-in for the organization marketplace, filled as a release fills it.
   front = join(base, "plugins");
   mkdirSync(join(front, ".claude-plugin"), { recursive: true });
   writeFileSync(join(front, ".claude-plugin/marketplace.json"), `${JSON.stringify({
@@ -83,8 +71,6 @@ if (files.some((f) => f.includes("node_modules") || existsSync(join(installed, "
 for (const file of files.filter((f) => f.startsWith("src/") && f.endsWith(".ts")))
   if (!readFileSync(join(installed, file)).equals(readFileSync(join(release, file)))) fail(`${file} differs from the build`);
 
-// What the skill tells Claude to run, from a directory outside the plugin. The
-// data directory stands in for the one the host substitutes.
 const data = join(config, `plugins/data/${PLUGIN}-${MARKETPLACE}`);
 const launcher = ["/bin/sh", join(installed, `scripts/${PLUGIN}.sh`), data];
 run([...launcher, "setup"]);
@@ -99,7 +85,7 @@ if (readdirSync(home).some((name) => name.startsWith(".bun") || /profile|rc$/.te
 
 console.log(`
 PASSED on this machine with the Claude command-line tool: both manifests validate, the
-plugin installs from ${process.argv[2] ? "the named marketplace checkout" : "a local stand-in for the DocumentDrivenDX marketplace"}
+plugin installs from ${process.argv[2] ? "the named marketplace checkout" : "a local stand-in for the plugin marketplace"}
 into an empty profile with one skill, and with no bun on the search path the
 launcher fetches the pinned Bun into the plugin data directory and runs the installed
 command line. Not checked here: installation from GitHub, the desktop app, whether a

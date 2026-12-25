@@ -1,14 +1,4 @@
 #!/bin/sh
-# Runs the docsync command line for the plugin. On first use it fetches the pinned
-# Bun into the plugin's own data directory, checks it against the digest below,
-# and uses only that copy. It installs nothing else and changes no system or
-# shell setting. Claude runs this; there is nothing for a person to set up.
-#
-#   sh docsync.sh <absolute data directory> setup
-#   sh docsync.sh <absolute data directory> <command> [options]
-#
-# DOCSYNC_BUN_ARCHIVE names a local copy of the archive to use instead of
-# fetching it. It is checked against the same digest.
 set -eu
 
 version=1.4.5
@@ -18,7 +8,7 @@ die() {
   exit 4
 }
 
-[ $# -ge 2 ] || die "usage: docsync.sh <absolute data directory> setup | <command> [options]."
+[ $# -ge 2 ] || die "usage: docsync.sh <absolute data directory> setup | <command> [options]. DOCSYNC_BUN_ARCHIVE names a local copy of the Bun archive to use instead of fetching it; it is checked against the same digest."
 data=$1
 shift
 case "$data" in
@@ -29,8 +19,8 @@ esac
 
 root=$(cd "$(dirname "$0")/.." && pwd)
 
-# The digests are those the npm registry publishes for the @oven packages.
 exe=bun
+# integrity is dist.integrity, less its sha512- prefix, from https://registry.npmjs.org/@oven/bun-<platform>/<version>
 case "$(uname -s) $(uname -m)" in
   "Darwin arm64")
     platform=darwin-aarch64
@@ -58,8 +48,6 @@ esac
 
 dir="$data/bun-$version"
 bun="$dir/$exe"
-# From the plugin root, so no bunfig.toml or .env of another directory is near.
-# The command line resolves relative paths against the caller's directory.
 DOCSYNC_CWD=$PWD
 export DOCSYNC_CWD
 cd "$root"

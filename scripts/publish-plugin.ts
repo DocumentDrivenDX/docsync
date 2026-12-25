@@ -1,9 +1,3 @@
-// Copies the built release tree into a local checkout of the organization
-// marketplace, DocumentDrivenDX/plugins, as plugins/docsync. It changes nothing
-// else there (other plugins and the marketplace file stay as they are), and it
-// commits and pushes nothing.
-//   sh scripts/dev.sh publish-plugin <path to the DocumentDrivenDX/plugins checkout>
-// The publish workflow runs this when a v<version> tag is pushed, then pushes.
 import { cpSync, existsSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { version } from "./build.ts";
@@ -12,7 +6,6 @@ export const PLUGIN = "docsync";
 export const MARKETPLACE = "documentdrivendx";
 export const PLUGIN_SOURCE = `./plugins/${PLUGIN}`;
 
-/** Every file under `dir`, by relative path, with its content digest. */
 function contents(dir: string): string {
   return readdirSync(dir, { recursive: true })
     .map(String)
@@ -22,12 +15,6 @@ function contents(dir: string): string {
     .join("\n");
 }
 
-/**
- * Replaces plugins/docsync in the marketplace checkout with `tree`. Installed
- * copies update only when the version changes, so different content under the
- * published version is an error and nothing is written. So is an older version,
- * so that running an old release again does not take people back to it.
- */
 export function publishInto(marketplaceDir: string, tree: string): { version: string; changed: boolean } {
   const manifest = join(marketplaceDir, ".claude-plugin/marketplace.json");
   if (!existsSync(manifest)) throw new Error(`${marketplaceDir} holds no marketplace file.`);
@@ -56,7 +43,7 @@ export function publishInto(marketplaceDir: string, tree: string): { version: st
 if (import.meta.main) {
   const dir = process.argv[2];
   if (!dir) {
-    console.error("usage: publish-plugin <path to the DocumentDrivenDX/plugins checkout>");
+    console.error("usage: publish-plugin <path to a checkout of the plugin marketplace repository>");
     process.exit(2);
   }
   const done = publishInto(dir, join(import.meta.dir, "..", "dist/release"));
