@@ -45,7 +45,7 @@ if (process.argv[2]) {
   front = join(base, "plugins");
   mkdirSync(join(front, ".claude-plugin"), { recursive: true });
   writeFileSync(join(front, ".claude-plugin/marketplace.json"), `${JSON.stringify({
-    name: MARKETPLACE, description: "A stand-in.", owner: { name: "DocumentDrivenDX" },
+    name: MARKETPLACE, description: "A stand-in.", owner: { name: "stand-in owner" },
     plugins: [{ name: PLUGIN, description: "docsync, as built here.", source: PLUGIN_SOURCE }],
   }, null, 2)}\n`);
   publishInto(front, release);
