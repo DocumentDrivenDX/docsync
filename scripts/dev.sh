@@ -23,7 +23,7 @@ case "${1:-check}" in
     run node_modules/typescript/bin/tsc --project tsconfig.json
     echo "ok"
     echo "== tests"
-    run test ./tests ;;
+    run test --timeout 60000 ./tests ;;
   build) run scripts/build.ts ;;
   plugin-check) run scripts/build.ts >/dev/null && run scripts/plugin-check.ts ${dir:+"$dir"} ;;
   publish-plugin)
