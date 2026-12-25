@@ -18,7 +18,7 @@ export const SHIPPED = [
   "docs/sheet.md",
   "package.json",
   "scripts/docsync.sh",
-  "skills",
+  "skills/docsync",
   "src",
 ];
 
