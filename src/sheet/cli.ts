@@ -1,5 +1,3 @@
-// sheet bind, status, pull and push. A local workbook is read where it sits.
-// Google and Office 365 are the only calls that leave the machine.
 import { realpathSync, writeFileSync } from "node:fs";
 import { basename, extname, join, resolve } from "node:path";
 import {
@@ -28,7 +26,6 @@ export interface SheetFlags {
   name?: string;
   tab?: string;
   write?: boolean;
-  /** A flag that belongs to another command, if the caller passed one. */
   foreign?: string;
 }
 
@@ -129,7 +126,6 @@ function sheetChanged(ledger: Ledger, grid: Grid, base: Snapshot): boolean {
   return false;
 }
 
-/** A path from this machine. A missing file is left for readWorkbook to name. */
 function resolveWorkbook(cwd: string, raw: string): string {
   const requested = resolve(cwd, raw);
   try {

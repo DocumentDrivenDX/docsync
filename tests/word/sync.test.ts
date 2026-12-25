@@ -1,5 +1,3 @@
-// Pull and push on in-memory files: what lands, what is refused, and that the
-// base moves only for what was carried.
 import { describe, expect, test } from "bun:test";
 import { createDocx } from "../../src/docx/create.ts";
 import { readWord } from "../../src/docx/read.ts";
@@ -238,7 +236,6 @@ describe("push", () => {
     expect(out.report.join("\n")).toContain("make this change in Word");
     expect(out.changes).toHaveLength(1);
     expect(out.snapshot.markdown).toBe(change(body, "over many years", "over twelve years"));
-    // The refused change is still a repository change afterwards.
     const again = push(out.snapshot, mine, out.docx!, "ours");
     expect(again.report.join("\n")).toContain("make this change in Word");
     expect(pull(out.snapshot, mine, out.docx!, "y", "ours").body).toBe(mine);
@@ -269,7 +266,6 @@ describe("push", () => {
     const lines = Array.from({ length: 6 }, (_, k) => `Paragraph ${k} ${Array.from({ length: 14 }, () => words[next(10)]).join(" ")}.`);
     for (let round = 0; round < 150; round++) {
       const md = lines.join("\n\n") + "\n";
-      // Words split into runs at random places.
       const bytes = docx(lines.map((line) => {
         let out = "";
         for (let at = 0; at < line.length; ) {

@@ -1,4 +1,3 @@
-// The Word commands against real git repositories and a stand-in shared folder.
 import { describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
@@ -56,7 +55,6 @@ describe("a whole round", () => {
     expect(JSON.parse(s.ok("status", "chapter.md"))).toMatchObject({
       bound: true, tool: "word", name: "harbour", fileChangedSinceBase: false, wordChangedSinceBase: false,
     });
-    // Nothing committed names a path on this machine.
     for (const file of [".docsync.json", ".gitattributes", ".docsync/word/harbour.json"])
       expect(readFileSync(join(s.repo, file), "utf8")).not.toContain(s.root);
     expect(s.git("ls-files")).not.toContain(".docx");
@@ -97,7 +95,6 @@ describe("a whole round", () => {
     s.ok("pull", "chapter.md", "--write");
     s.git("checkout", "--", "chapter.md");
     expect(s.run("push", "chapter.md").err).toContain("differs from the committed one");
-    // Discarding both returns to the old base.
     s.git("checkout", "--", ".");
     expect(s.ok("push", "chapter.md")).toContain("needs no change");
   });
@@ -105,7 +102,6 @@ describe("a whole round", () => {
   test("a copy saved without its structure is not written from or into without being told", () => {
     const s = setup();
     s.bind();
-    // What an editor that keeps only text leaves behind.
     const flat = edit(readFileSync(s.docx), (xml) => xml.replace(/<w:pStyle [^>]*\/>|<w:numPr>.*?<\/w:numPr>|<w:r><w:rPr><w:rStyle [^>]*\/><\/w:rPr><w:footnoteReference [^>]*\/><\/w:r>/g, ""));
     writeFileSync(s.docx, flat);
     expect(s.ok("pull", "chapter.md")).toContain("WARNING");

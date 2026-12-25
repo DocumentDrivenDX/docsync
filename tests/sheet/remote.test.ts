@@ -1,5 +1,3 @@
-// Google Sheets and Microsoft Graph. The fixtures are the only responses these
-// tests see, and a curl on the path must not be run.
 import { describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
