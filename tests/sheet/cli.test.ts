@@ -1,4 +1,3 @@
-// sheet bind, status, pull and push against a real git repository and a local .xlsx.
 import { describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -97,7 +96,6 @@ describe("sheet commands", () => {
     expect(data.rows[1]?.verdict).toBe("");
     expect(data.columns.find((column) => column.id === "verdict")?.label).toBe("Verdict");
     s.commit();
-    // The sheet's chapter edit was listed and left. Put that cell back so the ledger's edit is the only one.
     s.book([
       { citation_id: "c1", chapter: "1", status: "not_checked", verdict: "supported", fix: "cite p. 4", reviewer: "reviewer-1" },
       { citation_id: "c2", chapter: "1", status: "not_checked", verdict: "maybe" },

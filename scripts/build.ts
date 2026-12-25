@@ -1,12 +1,8 @@
-// Assembles the release tree dist/release/ that the organization marketplace
-// publishes. The command line has no packages, so its source ships as it is.
-// dist/ is not committed.
 import { cpSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 const root = join(import.meta.dir, "..");
 
-/** Everything the plugin ships. Tests, development scripts and notes stay behind. */
 export const SHIPPED = [
   ".claude-plugin/plugin.json",
   ".antigravity-plugin/plugin.json",
@@ -22,7 +18,6 @@ export const SHIPPED = [
   "src",
 ];
 
-/** The one version of this tree. Fails where the files that state it disagree. */
 export function version(tree: string = root): string {
   const stated = (file: string): unknown => JSON.parse(readFileSync(join(tree, file), "utf8")).version;
   const [plugin, agy, pkg] = [

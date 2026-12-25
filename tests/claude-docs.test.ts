@@ -1,5 +1,3 @@
-// The Claude Docs adapter and the command line, on reads recorded from a live doc
-// made from fixtures/chapter.md (an invented chapter).
 import { describe, expect, test } from "bun:test";
 import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -138,7 +136,6 @@ describe("file to doc", () => {
 
 describe("blocks added in the doc and since landed in the file", () => {
   type Part = string | { quote: string[] } | { rows: string[][] };
-  /** A doc of paragraphs, quotes and tables. Ids are made from the text. */
   const doc = (...parts: Part[]) => {
     const id = (text: string) => "s." + text.replace(/[^A-Za-z0-9]/g, "");
     const p = (t: string) => `<paragraph id='${id(t)}' h='h'><text id='${id(t)}t'>${t}</text></paragraph>`;
@@ -195,7 +192,6 @@ describe("blocks added in the doc and since landed in the file", () => {
     const head = "| Year | Keeper |\n|---|---|";
     const base = file(FIRST, head);
     const table = { rows: [["Year", "Keeper"]] };
-    // The doc's new paragraph has the same letters as the file's new row.
     const result = sync(base, file(FIRST, head + "\n| 1874 | Marren |"), doc(FIRST, table), doc(FIRST, "1874 Marren", table));
     expect(result.inserted).toHaveLength(1);
   });
@@ -276,7 +272,6 @@ describe("command line", () => {
     expect(refused).toMatchObject({ code: 1 });
     expect(refused.err).toContain("conflict");
     expect(r.get("ch.md")).toBe(clash);
-    // The binding's record settles it, and the loss is named.
     const settled = r.run("apply", "ch.md", "--edits", "e.json", "--from-binding", "--write");
     expect(settled.err).toContain("conflict resolved for git");
     expect(r.get("ch.md")).toBe(clash);
