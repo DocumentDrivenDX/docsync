@@ -81,6 +81,18 @@ export function loadSnapshot(root: string, entry: Binding): Snapshot {
   return snapshot;
 }
 
+export function staleReader(root: string, entry: Binding): boolean {
+  const path = join(root, snapshotPath(nameOf(entry)));
+  if (!existsSync(path)) return false;
+  const text = read(path);
+  if (sha256(text) !== entry.syncedRev) return false;
+  try {
+    return (JSON.parse(text) as Partial<Snapshot>).reader !== READER;
+  } catch {
+    return false;
+  }
+}
+
 export function saveState(root: string, entry: Omit<Binding, "syncedRev" | "baseSha256">, snapshot: Snapshot, allowStoredTarget = false): void {
   const text = serialize({ ...snapshot, reader: READER, sheet: sorted(snapshot.sheet), file: sorted(snapshot.file) });
   writeInRepo(root, snapshotPath(nameOf(entry as Binding)), text);
