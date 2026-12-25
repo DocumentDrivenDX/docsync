@@ -7,7 +7,8 @@ what a project's columns mean beyond the rules in the ledger file.
 
 The spreadsheet is one of three things:
 
-- an `.xlsx` file, usually in a folder that OneDrive, Dropbox, or iCloud Drive syncs
+- an `.xlsx` file, usually in a folder that OneDrive, Dropbox, or iCloud Drive
+  syncs
 - a Google Sheet
 - an Office 365 workbook, read and written through Microsoft Graph
 
@@ -70,14 +71,13 @@ Exit 0 is done, 1 is refused with nothing written, 2 is usage.
 | `sheet pull LEDGER [--write]` | Copies sheet-owned cells into the ledger |
 | `sheet push LEDGER [--write]` | Copies file-owned cells into the sheet |
 
-`bind` needs the ledger to be committed. A bind that starts a base refuses
-when a row on the sheet for a ledger key has a sheet-owned cell that holds a
-formula, or a verdict that is not blank, `supported`, `partly_supported`, or
-`unsupported`.
-Commit `.docsync.json`,
-`.gitattributes`, and `.docsync/sheet/<name>.json` together when the binding
-should be shared. The `.xlsx`, the remote target, and the token are not
-committed; each clone names them itself.
+`bind` needs the ledger to be committed. A bind that starts a base refuses when
+a row on the sheet for a ledger key has a sheet-owned cell that holds a formula,
+or a verdict that is not blank, `supported`, `partly_supported`, or
+`unsupported`. Commit `.docsync.json`, `.gitattributes`, and
+`.docsync/sheet/<name>.json` together when the binding should be shared. The
+`.xlsx`, the remote target, and the token are not committed; each clone names
+them itself.
 
 `sheet status` prints `path`, `bound`, `tool`, `backend`, `name`, `tab`, and
 `fileChangedSinceBase`. It adds `sheetChangedSinceBase` and `notes` when the
@@ -235,9 +235,9 @@ Reads use the worksheet `usedRange` and ask only for `address`, `formulas`, and
 batches of 20. A value that starts with `=` refuses the whole `push --write`
 before any batch is sent, because Graph would read it as a formula. Nothing is
 written, and the preview does not show it. One batch can apply some of its
-updates and fail the rest. A later batch can fail after an earlier one was
-sent. The ledger is left unchanged. The message says to look at the sheet, and it does not claim that
-nothing was written once a batch has been sent.
+updates and fail the rest. A later batch can fail after an earlier one was sent.
+The ledger is left unchanged. The message says to look at the sheet, and it does
+not claim that nothing was written once a batch has been sent.
 
 ## Limits
 
