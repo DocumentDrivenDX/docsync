@@ -56,7 +56,7 @@ breaks citation markers, and drops comments in the shared copy.
 - Formats other than Markdown, `.docx` and `.xlsx` (no `.doc`, `.odt`,
   `.pages`).
 - One Markdown file bound to two shared copies at once.
-- Running without a git checkout ([ADR-002](../02-design/adr/ADR-002-binding-state-stays-in-a-git-checkout.md)).
+- Running with no working tree and no git. The proposal mode an external consumer asked for runs inside a checkout; the mode without one is declined until a consumer runs agents with no checkout at all ([ADR-002](../02-design/adr/ADR-002-binding-state-stays-in-a-git-checkout.md)).
 - A sign-in flow for Google or Office 365. The user supplies a token file.
 
 ## Users and Scope

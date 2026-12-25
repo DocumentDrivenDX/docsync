@@ -11,21 +11,30 @@ ddx:
 
 ## Problem
 
-An external consumer asked for a proposal mode that runs with no git checkout.
+An external consumer asked for a proposal mode: land a round from a Claude Doc
+or Word file as a proposal file, which an agent sends to a server's proposal
+tool, instead of writing it into the working tree. The request also asked that
+the mode need no working tree and no git.
+
 docsync's binding is `.docsync.json`, a base snapshot or committed base, and a
 per-clone path or target in git configuration. All three live in a git
 repository today.
 
 ## Decision
 
-We will keep binding state in a git checkout. docsync does not offer a mode
-that runs without one. The owner decided this in answer to that request.
+The proposal mode is accepted. It runs inside a git checkout and reads the
+binding, the base and the snapshot from it, like every other command. It is
+not built yet, so this record does not describe how it works.
 
-Evidence: `locate` in `src/binding.ts` resolves the repository with
-`git rev-parse`; `findBase` reads the base for a Claude Doc from git history;
-Word and sheet pushes require the file and snapshot to match what is
-committed; [skills/docsync/SKILL.md](../../../../skills/docsync/SKILL.md) says
-the command needs a git repository.
+Only the "no working tree and no git" part of the request is declined. The
+owner decided this in answer to the request.
+
+Evidence for where binding state lives today: `locate` in `src/binding.ts`
+resolves the repository with `git rev-parse`; `findBase` reads the base for a
+Claude Doc from git history; Word and sheet pushes require the file and
+snapshot to match what is committed;
+[skills/docsync/SKILL.md](../../../../skills/docsync/SKILL.md) says the command
+needs a git repository.
 
 ## Why We Chose This
 
@@ -45,11 +54,13 @@ two clones could disagree about it.
 ## Consequences
 
 **Good**: One state format. The base, the binding and the file are reviewed and
-committed together.
+committed together. The consumer gets the proposal mode it asked for, run from a
+checkout.
 
-**Trade-offs**: A consumer with no git checkout cannot use docsync. It must
-create a checkout or edit the file directly.
+**Trade-offs**: A caller must have a checkout of the repository that holds the
+binding.
 
-**Drift signals to watch**: A flag or environment variable that takes a base or
-binding from outside the repository; a command that runs where `git rev-parse`
-fails.
+**Drift signals to watch**: The consumer runs agents with no checkout at all;
+that is the condition to revisit this decision. Also: a flag or environment
+variable that takes a base or binding from outside the repository; a command
+that runs where `git rev-parse` fails.
