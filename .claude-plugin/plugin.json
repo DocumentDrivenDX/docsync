@@ -1,6 +1,6 @@
 {
   "name": "docsync",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Edit a Markdown file from your repository with others, in a Claude Doc or a Word file in a shared cloud folder, and bring the changes back as a small diff. Changes made in the repository go back without replacing the doc or file.",
   "author": {
     "name": "DocumentDrivenDX",
