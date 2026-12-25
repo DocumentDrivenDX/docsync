@@ -1,4 +1,3 @@
-// The container, the XML reader, inline Markdown, and reading and creating .docx.
 import { describe, expect, test } from "bun:test";
 import { parseInline, render, same, type Atom } from "../../src/docx/inline.ts";
 import { createDocx, toMarkdown } from "../../src/docx/create.ts";

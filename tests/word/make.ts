@@ -1,5 +1,3 @@
-// Invented .docx files shaped like those editors save: split runs, proofing
-// marks, comments, bookmarks, tracked changes, content controls and fields.
 import { createDocx } from "../../src/docx/create.ts";
 import { entryText, newEntry, readZip, replaceParts, writeZip } from "../../src/docx/zip.ts";
 
@@ -42,7 +40,6 @@ export const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/20
 export const t = (text: string, rPr = "") => `<w:r>${rPr ? `<w:rPr>${rPr}</w:rPr>` : ""}<w:t xml:space="preserve">${text}</w:t></w:r>`;
 export const p = (content: string, style = "") => `<w:p>${style ? `<w:pPr><w:pStyle w:val="${style}"/></w:pPr>` : ""}${content}</w:p>`;
 
-/** A document with the given body XML, on top of the styles `create` writes. */
 export function docx(body: string, parts: Record<string, string> = {}): Buffer {
   const entries = readZip(createDocx("x\n"));
   return writeZip(replaceParts(entries, new Map(Object.entries({
@@ -53,7 +50,6 @@ export function docx(body: string, parts: Record<string, string> = {}): Buffer {
 
 export const part = (bytes: Uint8Array, name = "word/document.xml") => entryText(readZip(bytes), name)!;
 
-/** `bytes` with one part's text changed, as an editor that saved the file would. */
 export function edit(bytes: Uint8Array, change: (xml: string) => string, name = "word/document.xml"): Buffer {
   const before = part(bytes, name);
   const after = change(before);

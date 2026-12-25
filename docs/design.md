@@ -48,6 +48,7 @@ command never uses the network.
 | Unaccepted suggestions | refused | left out and counted |
 | A block added in the doc and already landed in git | inserted into the doc again | recognized and not inserted, and later new blocks go after it; one that git then reworded, or a quote only partly in the doc, is left to a person |
 | Edit hook | `hook` command | not ported |
+| Test corpus | HELIX's documents | the Markdown in this repository |
 
 **Markers** are footnote references `[^label]`, citation brackets holding
 `@key`, and attribute lists `{.class …}`, `{#id}` or `{name="value"}`. Nothing
@@ -99,7 +100,7 @@ under their own names: 92 of 97. The other five test the edit hook and HELIX's
 own table script, and the file says why for each. It replays HELIX's recorded
 reads, among them edits made in the Docs interface by three editors and the
 reads around a live write-back. Where an expectation differs by design, the test
-says so.
+name ends in `(docsync)`; [What differs](#what-differs) gives the reason.
 
 The merge and word patcher gave the same results as draftsync 0.25.0 on 4,379
 randomized three-way merges, 995 of them with conflicts. That comparison needs

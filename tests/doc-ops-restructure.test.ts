@@ -1,19 +1,12 @@
-// A large restructure of a bound file, written into its doc: nothing left "to add by hand".
-// The fixture is synthetic: it has the shapes of a real white paper (reordered sections,
-// moved text, new rows, items and blocks with bold, code, links and footnote markers)
-// and none of its content.
 import { describe, expect, test } from "bun:test";
 import { docOpBatches, docOps } from "../src/claude-docs.ts";
 import { blockSource, parse, splitCells, words } from "../src/markdown.ts";
 import { Model, fileUnits } from "./apply-doc-ops.ts";
 
-// ---- a doc built from Markdown --------------------------------------------------
-
 let clock = 0;
 const id = () => `t0.${++clock}`;
 const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;");
 
-/** Inline Markdown as doc runs: bold, italic, code and links; the bold run gets odd spacing. */
 function runs(md: string): string {
   let out = "";
   for (const part of md.split(/(\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\([^)]+\))/)) {
@@ -55,8 +48,6 @@ function docOf(md: string, rev = 7): string {
   }
   return out + "</doc>";
 }
-
-// ---- the old and the new file ---------------------------------------------------
 
 const row = (...c: string[]) => `| ${c.join(" | ")} |`;
 const OLD = [
@@ -130,8 +121,8 @@ describe("a restructured file written into its doc", () => {
     expect(sent).toContain("`pilot.sh`");
     expect(sent).toContain("[12]");
     expect(sent).toContain("### Mitigations");
-    // One op for a run of new blocks, not one per block.
-    expect(inserts.length).toBeLessThan(NEW.split("\n").length / 4);
+    const roughBlockCount = NEW.split("\n").length / 4;
+    expect(inserts.length).toBeLessThan(roughBlockCount);
   });
 
   test("unchanged blocks that moved are moved by id, which keeps their comments", () => {
@@ -142,7 +133,6 @@ describe("a restructured file written into its doc", () => {
       expect(m.target.ids).toHaveLength(1);
       expect(["after", "before"]).toContain(m.to.side);
     }
-    // What moved is not also deleted or typed again.
     const gone = new Set(ops.filter((o) => o.op === "delete").flatMap((o: any) => o.target.ids));
     for (const m of moves) expect(gone.has(m.target.ids[0])).toBe(false);
   });
@@ -166,7 +156,6 @@ describe("a restructured file written into its doc", () => {
       const model = new Model(XML);
       for (const b of first.batches.slice(0, landed)) model.apply(b.ops);
       const again = docOps(OLD, NEW, XML, model.xml(), "git");
-      // (The test double keeps words only, so reports about formatting are its own doing.)
       model.apply(again.ops);
       expect(model.units()).toEqual(fileUnits(NEW));
       expect(again.ops.length).toBeLessThan(first.batches.flatMap((b) => b.ops).length);
@@ -229,10 +218,8 @@ describe("a restructured file written into its doc", () => {
     const first = docOpBatches(OLD, NEW, XML, XML, "git", 1000);
     const landed = new Model(XML);
     for (const b of first.batches) landed.apply(b.ops);
-    // The doc now holds the file; run again from the same OLD.
     const again = docOps(OLD, NEW, XML, landed.xml(), "git");
     expect(again.ops.filter((o) => o.op === "move")).toEqual([]);
-    // And with only the inserts landed, moves that remain apply cleanly.
     const partial = new Model(XML);
     partial.apply(first.batches[0]!.ops.filter((o) => o.op === "insert"));
     const rest = docOps(OLD, NEW, XML, partial.xml(), "git");

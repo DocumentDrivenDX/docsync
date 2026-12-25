@@ -1,11 +1,16 @@
-// A small model of how the Claude Docs server applies `update` ops, enough to check
-// that doc-ops carries every change of a file into a doc. It is a test double, not a
-// reimplementation of the server: it takes the ops docsync emits and nothing else.
 import { Doc, type DocOp } from "../src/claude-docs.ts";
 import { plainAndSpans } from "../src/markers.ts";
 import { blockSource, parse, splitCells, splitFrontMatter, words, type Block } from "../src/markdown.ts";
 
 type Node = { id: string; pid?: string; tag: string; heading?: boolean; text?: string; cells?: string[]; kids: Node[] };
+
+function matchesIgnoringCase(text: string, needle: string): number[] {
+  const [lower, sought] = [text.toLowerCase(), needle.toLowerCase()];
+  const at: number[] = [];
+  for (let i = lower.indexOf(sought); i >= 0; i = lower.indexOf(sought, i + 1)) at.push(i);
+  return at;
+}
+
 export type Unit = [kind: string, text: string];
 
 const alnum = (t: string) => (t.match(/[\p{L}\p{N}]/gu) ?? []).join("");
@@ -43,7 +48,6 @@ export class Model {
     return undefined;
   }
 
-  /** Every text a `find` can match, in document order. */
   private texts(): { text: string; set: (t: string) => void; cell?: [string, number, number] }[] {
     const out: ReturnType<Model["texts"]> = [];
     const walk = (list: Node[]) => {
@@ -99,9 +103,8 @@ export class Model {
         let seen = 0;
         let done = false;
         for (const t of texts) {
-          // The doc matches a quoted phrase without regard to case, across the whole doc.
-          const lower = t.text.toLowerCase();
-          for (let at = lower.indexOf(needle.toLowerCase()); at >= 0 && !done; at = lower.indexOf(needle.toLowerCase(), at + 1)) {
+          for (const at of matchesIgnoringCase(t.text, needle)) {
+            if (done) break;
             if (++seen === nth) {
               const content = ((op.with as Record<string, unknown>).from as { content: string }).content;
               t.set(t.text.slice(0, at) + content + t.text.slice(at + needle.length));
@@ -122,7 +125,6 @@ export class Model {
         const node = spot.list[spot.at]!;
         const content = ((op.with as Record<string, unknown>).from as { content: string }).content;
         node.text = plainAndSpans(content.replace(/^#+\s+/, "")).plain;
-        // A listItem holds its paragraph's text.
       } else if (op.op === "delete") {
         for (const id of (target.ids as string[])) {
           const spot = this.find(id);
@@ -160,7 +162,6 @@ export class Model {
         } else {
           made = this.nodes(source.from.content as string);
           const anchor = spot.list[spot.at]!;
-          // Items go beside an item: into its list.
           if (anchor.tag !== "listItem" && made.some((n) => n.tag === "list") && false) throw new Error("unreachable");
           if (anchor.tag === "listItem") {
             if (made.length !== 1 || made[0]!.tag !== "list") throw new Error("only items go after an item");
@@ -173,7 +174,6 @@ export class Model {
     this.rev++;
   }
 
-  /** The doc as a read prints it now (words only), so doc-ops can be run again on it. */
   xml(): string {
     const e = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;");
     const para = (n: Node, id = n.id) =>
@@ -207,7 +207,6 @@ export class Model {
   }
 }
 
-/** The file's blocks as the same kind and letters-and-digits pairs. */
 export function fileUnits(text: string): Unit[] {
   const { lines, blocks } = parse(splitFrontMatter(text)[1]);
   return blocks.filter((b) => b.kind !== "other").map((b): Unit => {
