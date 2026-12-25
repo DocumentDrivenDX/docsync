@@ -1,5 +1,3 @@
-// A strict reader for the XML that Claude Docs reads return: elements, attributes
-// and text. No document types, so no entity expansion.
 export class XmlError extends Error {}
 
 export interface Element {
