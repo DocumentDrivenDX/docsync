@@ -40,7 +40,6 @@ describe("release", () => {
     expect(existsSync(join(tree, "docs/sheet.md"))).toBe(true);
     expect(existsSync(join(tree, "src/sheet/xlsx.ts"))).toBe(true);
     expect(existsSync(join(tree, "assets/logo.svg"))).toBe(true);
-    expect(existsSync(join(tree, "assets/logo.svg"))).toBe(true);
     for (const path of ["tests", "node_modules", "scripts/dev.sh", "scripts/publish-plugin.ts"])
       expect(existsSync(join(tree, path))).toBe(false);
     const run = Bun.spawnSync([process.execPath, "--no-install", join(tree, "src/cli.ts"), "version"]);
