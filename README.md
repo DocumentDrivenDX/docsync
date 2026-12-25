@@ -60,8 +60,8 @@ the cells. It does not decide whether a citation is supported.
 - **The sheet is a hosted copy** when it is a Google Sheet or an Office 365
   workbook. Anyone it is shared with can read it. This has not been tested
   against a live account. Try a copy first.
-- **No `.xlsx`, no token, and no remote target go into git.** A text snapshot of the last synced
-  cells does.
+- **No `.xlsx`, no token, and no remote target go into git.** A text
+  snapshot of the last synced cells does.
 
 See the designs for [Claude Docs](docs/design.md), [Word files](docs/word.md),
 and [spreadsheet ledgers](docs/sheet.md) for the rules and for what has and has

@@ -207,8 +207,8 @@ drive path. Do not search their folders or their drive for it.
 - **Bring answers into the ledger:** run `sheet pull <ledger>`, report every
   line, then run it with `--write` when the user asks. The ledger and the
   snapshot change together. Commit or discard them together. A file-owned cell
-  the sheet changed is listed and left. An unknown verdict holds that row, and so does a formula in a sheet-owned
-  cell.
+  the sheet changed is listed and left. An unknown verdict holds that row, and
+  so does a formula in a sheet-owned cell.
 - **Put the ledger into the sheet:** the ledger and the snapshot must be
   committed. Run `sheet push <ledger>`, show every listed change, and run it
   with `--write` only when the user has asked for the sheet to be changed.

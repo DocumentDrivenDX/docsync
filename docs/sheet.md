@@ -42,8 +42,8 @@ so docsync does not hard-code one project's ledger.
 A blank `verdict` is allowed and means the row has not been checked. Any other
 value than `supported`, `partly_supported`, or `unsupported` holds that row
 back. `status` is written by the file side: `not_checked`, `current`, `stale`,
-or `retired`. A blank `status` is allowed. A column a person added in the sheet stays there and is not
-copied into the ledger.
+or `retired`. A blank `status` is allowed. A column a person added in the sheet
+stays there and is not copied into the ledger.
 
 The ledger file is refused when:
 
