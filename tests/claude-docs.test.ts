@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, sep } from "node:path";
 import { Doc, docOps, editsFromRead, readDoc, runsToMarkdown } from "../src/claude-docs.ts";
 import { applyText, parse, prepare, Refused } from "../src/markdown.ts";
 import { parseXml } from "../src/xml.ts";
@@ -349,7 +349,15 @@ describe("command line", () => {
     sheet.git("commit", "-qm", "ledger");
     expect(sheet.run("sheet", "bind", "ledger.json", "--xlsx", join(sheet.dir, "ledger.xlsx")).code).toBe(0);
 
+    const tree = (dir: string) => Object.fromEntries(
+      readdirSync(dir, { recursive: true, encoding: "utf8" })
+        .filter((name) => (name === join(".git", "config") || !name.split(sep).includes(".git")) && statSync(join(dir, name)).isFile())
+        .sort()
+        .map((name) => [name, readFileSync(join(dir, name)).toString("base64")]),
+    );
     for (const [r, file, other] of [[word, "ch.md", "Word file"], [sheet, "ledger.json", "spreadsheet"]] as const) {
+      const before = tree(r.dir);
+      expect(Object.keys(before)).toEqual(expect.arrayContaining([file, ".docsync.json", join(".git", "config")]));
       for (const args of [
         ["edits", file, "--old", "old.xml", "--delta", "old.xml", "--from-binding"],
         ["apply", file, "--edits", "e.json", "--from-binding"],
@@ -358,6 +366,7 @@ describe("command line", () => {
       ]) {
         const result = r.run(...args);
         expect([args[0], result.code, result.err]).toEqual([args[0], 1, expect.stringContaining(`is bound to a ${other}`)]);
+        expect(tree(r.dir)).toEqual(before);
       }
     }
   });
