@@ -6,7 +6,7 @@ dir=
 cd "$root"
 case "${1:-check}" in
   lint)
-    uv run --script skills/helix/scripts/check-comments.py --base "${BASE:-origin/main}"
+    uv run --script skills/helix/scripts/check-comments.py --repo-wide
     exit
     ;;
 esac
@@ -34,7 +34,7 @@ usage: $0 check|lint|build|plugin-check|publish-plugin
   $0 check
       type check and all tests
   $0 lint
-      check new comments against the comment rules
+      check every file's comments against the comment rules
   $0 build
       write dist/release/
   $0 plugin-check [<dir>]
