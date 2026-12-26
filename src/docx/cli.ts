@@ -1,4 +1,3 @@
-// The commands for a Word target. Like the rest, they work on files only.
 import { existsSync, realpathSync, writeFileSync } from "node:fs";
 import { basename, extname, join } from "node:path";
 import { bodySha, committedBodySha, type Landing, loadBindings, locate, mark, marked, read, tryGit, type Binding } from "../binding.ts";
@@ -21,11 +20,8 @@ export interface Options {
   since?: string;
   prefer?: "git" | "doc";
   write?: boolean;
-  /** Writes even when the Word file looks to have lost its structure. */
   acceptLoss?: boolean;
-  /** Runs the project's guard on the file before and after. */
   guard?: (current: string, next: string) => void;
-  /** Prints the diff of the Markdown file. */
   diff: (current: string, next: string) => void;
 }
 
@@ -33,7 +29,6 @@ const lines = (list: string[]) => {
   for (const line of list) console.log(`- ${line}`);
 };
 
-/** `import DOCX`: Markdown on standard output, notes on standard error. */
 export function importDocx(path: string): number {
   const shared = readShared(path);
   const word = readWord(shared.bytes);
@@ -42,7 +37,6 @@ export function importDocx(path: string): number {
   return 0;
 }
 
-/** `create FILE --word OUT`: a first .docx. It never overwrites. */
 export function create(file: string, out: string): number {
   const current = read(file);
   refuseCrlf(current);
@@ -112,7 +106,6 @@ export function locateWord(file: string, docx: string): number {
   const word = readWord(shared.bytes, known(snapshot));
   const base = baseUnits(snapshot);
   const { mapping } = align(base, word.units, false);
-  // A different document shares few blocks with the base.
   if (shared.sha !== snapshot.docxSha256 && mapping.size * 2 < base.length)
     throw new Refused("that Word file shares fewer than half its blocks with the base; it looks like a different document");
   setLocation(root, nameOf(entry), path);
