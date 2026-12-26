@@ -136,7 +136,7 @@ export function o365Session(locator: string, transport: Transport, token: string
       const sheet = exact(entry, ["id", "name"], [], "a worksheet");
       if (typeof sheet.id !== "string" || !sheet.id || typeof sheet.name !== "string" || !sheet.name)
         throw new Refused("a worksheet is not the shape this version reads");
-      checkTab(sheet.name);
+      checkTab(sheet.name, "o365");
       return { id: sheet.id, name: sheet.name };
     });
     resolved = { base, sheets };
@@ -153,7 +153,7 @@ export function o365Session(locator: string, transport: Transport, token: string
       return load().sheets.map((sheet) => sheet.name);
     },
     read(tab) {
-      checkTab(tab);
+      checkTab(tab, "o365");
       const { base } = load();
       const data = callJson(transport, {
         method: "GET",

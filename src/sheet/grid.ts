@@ -1,4 +1,5 @@
 import { Refused } from "../markdown.ts";
+import type { SheetBackend } from "../binding.ts";
 import { KEY, type Ledger } from "./ledger.ts";
 
 export interface GridRow {
@@ -24,11 +25,12 @@ export interface Session {
   write(grid: Grid, edits: Edit[]): void;
 }
 
-const TAB = /^[^'\\/?*[\]:]{1,100}$/;
+const TAB = /^[^'\\/?*[\]:]+$/;
 
-export function checkTab(tab: string): void {
-  if (tab !== tab.trim() || !TAB.test(tab))
-    throw new Refused("a worksheet name is up to 100 characters and cannot contain ' \\ / ? * [ ] :");
+export function checkTab(tab: string, backend: SheetBackend): void {
+  const most = backend === "google" ? 100 : 31;
+  if (tab !== tab.trim() || !TAB.test(tab) || tab.length > most)
+    throw new Refused(`a worksheet name is up to ${most} characters and cannot contain ' \\ / ? * [ ] :`);
 }
 
 export function rangeStart(range: string): { col: number; row: number } {

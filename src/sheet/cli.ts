@@ -159,7 +159,7 @@ function bind(file: string, flags: SheetFlags, cwd: string): number {
   const name = checkName(flags.name ?? (held?.tool === TOOL ? nameOf(held) : slug(path)));
   if (existing.some((entry) => entry.path !== path && entry.origin === `sheet:${name}`))
     throw new Refused(`the name ${name} is used by another file; pass --name`);
-  if (flags.tab) checkTab(flags.tab);
+  if (flags.tab) checkTab(flags.tab, backend);
 
   const bound = held?.tool === TOOL ? held : undefined;
   if (bound && bound.backend !== backend)
