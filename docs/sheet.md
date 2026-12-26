@@ -246,7 +246,8 @@ not claim that nothing was written once a batch has been sent.
 - A local workbook over 100 MB is refused.
 - A binding name is 1 to 63 lowercase letters, digits, and hyphens, and starts
   with a letter or digit.
-- A worksheet name is up to 100 characters, with no leading or trailing space
+- A worksheet name is up to 31 characters for a local workbook or Office 365,
+  as Excel allows, and up to 100 for Google. It has no leading or trailing space
   and none of `'` `\` `/` `?` `*` `[` `]` `:`.
 - A Google spreadsheet id is 8 to 128 letters, digits, `_`, or `-`.
 

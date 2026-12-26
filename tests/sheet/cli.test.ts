@@ -357,6 +357,14 @@ describe("sheet commands", () => {
     nothingWritten(s);
   });
 
+  test("bind refuses a worksheet name longer than the 31 characters Excel allows", () => {
+    const s = setup();
+    const refused = s.run("sheet", "bind", "ledger.json", "--xlsx", s.xlsx, "--name", "cites", "--sheet", "x".repeat(32));
+    expect(refused.code).toBe(1);
+    expect(refused.err).toContain("a worksheet name is up to 31 characters");
+    nothingWritten(s);
+  });
+
   test("push refuses when the snapshot differs from the committed one", () => {
     const s = setup();
     s.bind();

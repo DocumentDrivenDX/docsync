@@ -72,12 +72,12 @@ export function googleSession(id: string, transport: Transport, token: string): 
         const item = exact(sheet, ["properties"], [], "a worksheet");
         const props = exact(item.properties, ["title"], [], "a worksheet");
         if (typeof props.title !== "string" || !props.title) throw new Refused("a worksheet has no title");
-        checkTab(props.title);
+        checkTab(props.title, "google");
         return props.title;
       });
     },
     read(tab) {
-      checkTab(tab);
+      checkTab(tab, "google");
       const data = callJson(transport, {
         method: "GET",
         url: `${BASE}/${encodeURIComponent(id)}/values/${encodeURIComponent(quoteTab(tab))}?majorDimension=ROWS&valueRenderOption=FORMULA`,

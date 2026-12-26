@@ -159,8 +159,13 @@ describe("xlsx", () => {
   });
 });
 
-test("a worksheet name with a character the sheet services refuse, or none, or over 100 characters, is refused", () => {
+test("a worksheet name with a character the sheet services refuse, or none, or too long for its backend, is refused", () => {
   for (const bad of ["a'b", "a[b", "a:b", "a/b", "a\\b", "a?b", "a*b", "", " a", "x".repeat(101)])
-    expect(() => checkTab(bad)).toThrow("a worksheet name is up to 100 characters");
-  for (const good of ["Citations", "Sheet 2", "x".repeat(100)]) expect(() => checkTab(good)).not.toThrow();
+    expect(() => checkTab(bad, "google")).toThrow("a worksheet name is up to 100 characters");
+  for (const good of ["Citations", "Sheet 2", "x".repeat(31), "x".repeat(100)]) expect(() => checkTab(good, "google")).not.toThrow();
+  for (const backend of ["xlsx", "o365"] as const) {
+    for (const bad of ["a:b", "", "x".repeat(32), "x".repeat(100)])
+      expect(() => checkTab(bad, backend)).toThrow("a worksheet name is up to 31 characters");
+    for (const good of ["Citations", "x".repeat(31)]) expect(() => checkTab(good, backend)).not.toThrow();
+  }
 });
