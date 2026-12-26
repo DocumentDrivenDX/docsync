@@ -90,7 +90,7 @@ An empty base file has no text an edit could match, and is refused.
 
 The proposal tools are the server's, and the agent calls them as the signed-in
 person. docsync stays offline. For a server with `proposal_read_file` and
-`proposal_edit_file`, as the Atlas MCP design names them, one round is:
+`proposal_edit_file`, as the consumer's MCP design names them, one round is:
 
 1. `proposal_read_file {proposal, path}` returns `{path, base_sha256, sha256,
    bytes_base64}`: the exact current bytes of the file in the proposal. The
@@ -144,7 +144,7 @@ symbolic link and in a missing directory; bindings with no `lands` writing the
 working tree as before; and a Word pull written as a proposal file, with and
 without `--since`, with the Markdown file and snapshot unchanged.
 
-Not tested: a live MCP server. The sending steps follow the Atlas MCP design,
+Not tested: a live MCP server. The sending steps follow the consumer's MCP design,
 whose tool schemas are not final until its contract is published, and are not
 exercised.
 
