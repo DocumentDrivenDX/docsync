@@ -63,6 +63,10 @@ the cells. It does not decide whether a citation is supported.
 - **No `.xlsx`, no token, and no remote target go into git.** A text
   snapshot of the last synced cells does.
 
+Where a project takes changes only as proposals to a server, a doc or Word
+round can be written as a **proposal file** of exact-match edits for the agent to
+send, and the working tree is left alone. See [proposal files](docs/proposal.md).
+
 See the designs for [Claude Docs](docs/design.md), [Word files](docs/word.md),
 and [spreadsheet ledgers](docs/sheet.md) for the rules and for what has and has
 not been tested.

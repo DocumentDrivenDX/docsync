@@ -70,7 +70,8 @@ reviewers see the marker in the sentence and the note as a paragraph starting
 ## Commands
 
 `prepare`, `blocks`, `edits`, `apply`, `doc-ops`, `bind`, `status`, `rebind`,
-and `version`. Exit codes: 0 done; 1 refused or conflicted, nothing written;
+and `version`. `apply --proposal` writes a [proposal file](proposal.md) instead of
+the file, for a project whose changes enter as proposals. Exit codes: 0 done; 1 refused or conflicted, nothing written;
 2 usage or input error.
 
 ## Observed in Claude Docs

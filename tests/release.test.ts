@@ -37,6 +37,7 @@ describe("release", () => {
     const tree = release();
     expect(existsSync(join(tree, ".antigravity-plugin/plugin.json"))).toBe(true);
     expect(existsSync(join(tree, "docs/sheet.md"))).toBe(true);
+    expect(existsSync(join(tree, "docs/proposal.md"))).toBe(true);
     expect(existsSync(join(tree, "src/sheet/xlsx.ts"))).toBe(true);
     expect(existsSync(join(tree, "assets/logo.svg"))).toBe(true);
     for (const path of ["tests", "node_modules", "scripts/dev.sh", "scripts/publish-plugin.ts"])

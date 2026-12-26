@@ -6,24 +6,28 @@ import { basename, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import pkg from "../package.json";
 import {
-  bodySha, committedBodySha, entryFor, findBase, git, loadBindings, locate, mark, read, saveBinding, sha256, status,
-  type Binding,
+  bodySha, committedBodySha, entryFor, findBase, git, LANDINGS, loadBindings, locate, mark, read, saveBinding, sha256, status,
+  type Binding, type Landing,
 } from "./binding.ts";
 import { Doc, docOpBatches, docOps, editsFromRead } from "./claude-docs.ts";
 import { applyText, parse, prepare, refuseCrlf, Refused, splitFrontMatter } from "./markdown.ts";
 import { bindWord, create, importDocx, locateWord, pullWord, pushWord, statusWord, type Options } from "./docx/cli.ts";
 import { SheetUsage, sheetMain } from "./sheet/cli.ts";
 import { Conflicted, merge3 } from "./merge.ts";
+import { landInProposal } from "./proposal.ts";
 import { parseXml, XmlError } from "./xml.ts";
 
 const USAGE = `usage:
   docsync prepare FILE                      print the Markdown to create the doc from
   docsync blocks FILE                       list the file's blocks
   docsync bind FILE --origin URL --synced-rev N [--record git|doc] [--connector NAME]
+                [--lands working-tree|proposal]
   docsync status FILE
   docsync edits FILE --old OLD.xml --delta DELTA.xml [--from-binding | --base-commit REV]
   docsync apply FILE --edits EDITS.json [--from-binding | --base-commit REV]
                 [--prefer git|doc] [--guard PROGRAM] [--write]
+  docsync apply FILE --edits EDITS.json --from-binding --proposal OUT.json
+                [--onto PROPOSED] [--since EARLIER.json] [--prefer git|doc] [--guard PROGRAM]
   docsync doc-ops FILE --old OLD.xml --now NOW.xml [--from-binding | --base-commit REV]
                 [--prefer git|doc] [--batch-size N]
   docsync rebind FILE --synced-rev N --old OLD.xml
@@ -32,10 +36,12 @@ const USAGE = `usage:
 for a Word file:
   docsync import DOCX                       print Markdown read from a .docx
   docsync create FILE --word OUT.docx       write a first .docx; never overwrites
-  docsync bind FILE --word DOCX [--name NAME] [--record git|doc]
+  docsync bind FILE --word DOCX [--name NAME] [--record git|doc] [--lands working-tree|proposal]
   docsync locate FILE --word DOCX           say where this machine's copy is
   docsync status FILE
   docsync pull FILE [--prefer git|doc] [--guard PROGRAM] [--write] [--accept-loss]
+  docsync pull FILE --proposal OUT.json [--onto PROPOSED] [--since EARLIER.json]
+                [--prefer git|doc] [--guard PROGRAM] [--accept-loss]
   docsync push FILE [--prefer git|doc] [--write] [--accept-loss]
 
 for a spreadsheet ledger:
@@ -56,6 +62,10 @@ const options = {
   origin: { type: "string" },
   connector: { type: "string" },
   record: { type: "string" },
+  lands: { type: "string" },
+  proposal: { type: "string" },
+  onto: { type: "string" },
+  since: { type: "string" },
   word: { type: "string" },
   xlsx: { type: "string" },
   google: { type: "string" },
@@ -113,6 +123,18 @@ function docEntry(root: string, path: string): Binding {
   return entry;
 }
 
+function landsInProposals(file: string): boolean {
+  let where;
+  try {
+    where = locate(file);
+  } catch {
+    return false;
+  }
+  return loadBindings(where.root).some((e) => e.path === where.path && e.lands === "proposal");
+}
+
+const landing = (lands: Landing | undefined): { lands?: Landing } => (lands === "proposal" ? { lands } : {});
+
 function isWordBound(file: string): boolean {
   const { root, path } = locate(file);
   return loadBindings(root).some((e) => e.path === path && e.tool === "word");
@@ -139,6 +161,7 @@ export function main(argv: string[], cwd = process.cwd()): number {
       named("--word", values.word), named("--prefer", values.prefer), named("--guard", values.guard),
       named("--synced-rev", values["synced-rev"]), named("--base-commit", values["base-commit"]),
       named("--from-binding", values["from-binding"]), named("--accept-loss", values["accept-loss"]),
+      named("--lands", values.lands), named("--proposal", values.proposal), named("--onto", values.onto), named("--since", values.since),
     ].filter((item): item is string => item !== undefined);
     return sheetMain(positionals.slice(1), {
       xlsx: values.xlsx, google: values.google, o365: values.o365, name: values.name, tab: values.sheet,
@@ -160,6 +183,16 @@ export function main(argv: string[], cwd = process.cwd()): number {
     return v;
   };
   const file = at(name);
+  const lands = (): Landing | undefined => {
+    const v = values.lands;
+    if (v !== undefined && !(LANDINGS as readonly string[]).includes(v)) throw new Usage("--lands is working-tree or proposal");
+    return v as Landing | undefined;
+  };
+  if (values.proposal !== undefined && values.write) throw new Usage("--proposal writes nothing in the repository; leave out --write");
+  if (values.onto !== undefined && values.proposal === undefined) throw new Usage("--onto needs --proposal");
+  if (values.since !== undefined && values.proposal === undefined) throw new Usage("--since needs --proposal");
+  if (values.proposal !== undefined && command !== "apply" && command !== "pull") throw new Usage("--proposal is for apply and pull");
+  if (values.lands !== undefined && command !== "bind") throw new Usage("--lands is for bind");
   const guard = (before: string, after: string) => {
     if (!values.guard) return;
     const program = values.guard.includes("/") ? at(values.guard) : values.guard;
@@ -170,7 +203,10 @@ export function main(argv: string[], cwd = process.cwd()): number {
   if (command === "create") return create(file, at(need("word")));
   const word = (): Options => ({
     ...(values.word === undefined ? {} : { word: at(values.word) }),
-    name: values.name, record: side("record"), prefer: side("prefer"), write: values.write, acceptLoss: values["accept-loss"], guard, diff: showDiff,
+    name: values.name, record: side("record"), lands: lands(), prefer: side("prefer"), write: values.write, acceptLoss: values["accept-loss"], guard, diff: showDiff,
+    ...(values.proposal === undefined ? {} : { proposal: at(values.proposal) }),
+    ...(values.onto === undefined ? {} : { onto: at(values.onto) }),
+    ...(values.since === undefined ? {} : { since: at(values.since) }),
   });
   if (command === "bind" && values.word !== undefined) return bindWord(file, word());
   if (command === "locate") return locateWord(file, at(need("word")));
@@ -233,6 +269,7 @@ export function main(argv: string[], cwd = process.cwd()): number {
       const entry: Binding = {
         path, tool: "claude-docs", origin: need("origin"), ...(connector ? { connector } : {}),
         syncedRev: need("synced-rev"), baseSha256: bodySha(current), record: side("record") ?? "git",
+        ...landing(lands() ?? held?.lands),
       };
       mark(root, path);
       saveBinding(root, entry);
@@ -269,15 +306,19 @@ export function main(argv: string[], cwd = process.cwd()): number {
       return 0;
     case "apply": {
       const parsed = JSON.parse(read(at(need("edits"))));
+      if (values.proposal !== undefined && !values["from-binding"]) throw new Usage("--proposal needs --from-binding");
       const base = baseText();
       let result = applyText(base, parsed?.ops);
+      const conflicts: string[] = [];
       if (base !== current) {
         const winner = record();
         try {
           const merged = merge3(base, current, result, winner && (winner === "git" ? "ours" : "theirs"));
           result = merged.text;
-          for (const c of merged.conflicts)
-            console.error(`conflict resolved for ${winner}: git '${c.ours}' / doc '${c.theirs}'`);
+          for (const c of merged.conflicts) {
+            conflicts.push(`conflict resolved for ${winner}: git '${c.ours}' / doc '${c.theirs}'`);
+            console.error(conflicts.at(-1));
+          }
         } catch (e) {
           if (!(e instanceof Conflicted)) throw e;
           const shown = e.conflicts.slice(0, 3).map((c) => `git: '${c.ours}' / doc: '${c.theirs}'`).join("; ");
@@ -287,10 +328,21 @@ export function main(argv: string[], cwd = process.cwd()): number {
           );
         }
       }
+      if (values.proposal !== undefined) {
+        const { root, path } = locate(file);
+        const entry = docEntry(root, path);
+        landInProposal({
+          root, path, entry, current, result, prefer: side("prefer") ?? entry.record, report: conflicts, out: at(values.proposal),
+          onto: values.onto && at(values.onto), since: values.since && at(values.since), guard, diff: showDiff,
+        });
+        return 0;
+      }
       guard(current, result);
       showDiff(current, result);
       console.log(`sha256 before ${sha256(current)}\nsha256 after  ${sha256(result)}`);
       console.log(`file hash ${result === current ? "unchanged" : "changed"}`);
+      if (values.write && landsInProposals(file))
+        throw new Refused("this binding lands in proposals; pass --proposal OUT.json instead of --write");
       if (values.write && result !== current) {
         writeFileSync(file, result);
         console.log(`wrote ${file}`);

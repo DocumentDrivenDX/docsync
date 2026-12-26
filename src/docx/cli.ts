@@ -1,7 +1,8 @@
 // The commands for a Word target. Like the rest, they work on files only.
 import { existsSync, realpathSync, writeFileSync } from "node:fs";
 import { basename, extname, join } from "node:path";
-import { bodySha, committedBodySha, loadBindings, locate, mark, marked, read, tryGit, type Binding } from "../binding.ts";
+import { bodySha, committedBodySha, type Landing, loadBindings, locate, mark, marked, read, tryGit, type Binding } from "../binding.ts";
+import { landInProposal } from "../proposal.ts";
 import { Refused, refuseCrlf, splitFrontMatter } from "../markdown.ts";
 import { createDocx, toMarkdown } from "./create.ts";
 import { digest, readShared, replaceShared } from "./files.ts";
@@ -14,6 +15,10 @@ export interface Options {
   word?: string;
   name?: string;
   record?: "git" | "doc";
+  lands?: Landing;
+  proposal?: string;
+  onto?: string;
+  since?: string;
   prefer?: "git" | "doc";
   write?: boolean;
   /** Writes even when the Word file looks to have lost its structure. */
@@ -68,7 +73,11 @@ export function bindWord(file: string, options: Options): number {
   const shared = readShared(docx);
   const { snapshot, word } = bindSnapshot(splitFrontMatter(current)[1], shared.bytes, shared.sha);
   mark(root, path);
-  saveState(root, { path, tool: TOOL, origin: `word:${name}`, record: options.record ?? held?.record ?? "git" }, snapshot);
+  const lands = options.lands ?? held?.lands;
+  saveState(root, {
+    path, tool: TOOL, origin: `word:${name}`, record: options.record ?? held?.record ?? "git",
+    ...(lands === "proposal" ? { lands } : {}),
+  }, snapshot);
   setLocation(root, name, docx);
   lines([...shared.notes, ...word.notes]);
   console.log(`bound ${path} to the Word file as word:${name}\ncommit .docsync.json, .gitattributes and ${snapshotPath(name)} together`);
@@ -116,7 +125,7 @@ export function statusWord(file: string): number {
   const { root, path, entry, body } = bound(file);
   const snapshot = loadSnapshot(root, entry);
   const out: Record<string, unknown> = {
-    path, bound: true, tool: TOOL, name: nameOf(entry), record: entry.record,
+    path, bound: true, tool: TOOL, name: nameOf(entry), record: entry.record, lands: entry.lands ?? "working-tree",
     fileChangedSinceBase: differences(mdUnits(snapshot.markdown), mdUnits(body)).length > 0 || body !== snapshot.markdown,
   };
   try {
@@ -137,7 +146,7 @@ export function statusWord(file: string): number {
 function checkLoss(lost: string | undefined, options: Options): void {
   if (!lost) return;
   console.log(`WARNING: ${lost}. An editor may have saved the file without its structure. Look in the service's version history for an earlier copy.`);
-  if (options.write && !options.acceptLoss)
+  if ((options.write || options.proposal !== undefined) && !options.acceptLoss)
     throw new Refused("nothing was written because the Word file looks to have lost its structure; pass --accept-loss only if the loss is intended");
 }
 
@@ -147,11 +156,22 @@ const movesBase = (was: Snapshot, now: Snapshot) =>
 const side = (choice: "git" | "doc") => (choice === "git" ? "ours" : "theirs");
 
 export function pullWord(file: string, options: Options): number {
-  const { root, entry, current, front, body } = bound(file);
+  const { root, path, entry, current, front, body } = bound(file);
+  if (options.write && entry.lands === "proposal")
+    throw new Refused("this binding lands in proposals; pass --proposal OUT.json instead of --write");
   const snapshot = loadSnapshot(root, entry);
   const shared = readShared(location(root, nameOf(entry)));
   const result = pull(snapshot, body, shared.bytes, shared.sha, side(options.prefer ?? entry.record));
   const next = front + result.body;
+  if (options.proposal !== undefined) {
+    lines([...shared.notes, ...result.report]);
+    checkLoss(result.lost, options);
+    landInProposal({
+      root, path, entry, current, result: next, prefer: options.prefer ?? entry.record, report: [...shared.notes, ...result.report],
+      out: options.proposal, onto: options.onto, since: options.since, guard: options.guard, diff: options.diff,
+    });
+    return 0;
+  }
   options.guard?.(current, next);
   options.diff(current, next);
   lines([...shared.notes, ...result.report]);
