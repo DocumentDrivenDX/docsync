@@ -1,5 +1,3 @@
-// The docsync command line. Claude Docs and Word stay on local files. A Google
-// Sheet or an Office 365 workbook is read over HTTPS, and only there.
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
@@ -82,15 +80,9 @@ const options = {
   "accept-loss": { type: "boolean" },
 } as const;
 
-/**
- * A check a project supplies: a program given one file, exiting 0 for pass and 1
- * for fail. It is refused when the file passes before an edit and fails after it.
- * It is only ever named on the command line, never read from the repository.
- */
 function passes(program: string, file: string, text: string): boolean {
   const dir = mkdtempSync(join(tmpdir(), "docsync-guard-"));
   try {
-    // A copy outside the repository, under the file's own name.
     const probe = join(dir, basename(file));
     writeFileSync(probe, text);
     const r = Bun.spawnSync([program, probe], { stdin: "ignore" });
@@ -101,7 +93,6 @@ function passes(program: string, file: string, text: string): boolean {
   }
 }
 
-/** git renders the diff, from two copies outside the repository. */
 function showDiff(current: string, result: string): void {
   if (result === current) return;
   const dir = mkdtempSync(join(tmpdir(), "docsync-diff-"));
@@ -115,7 +106,6 @@ function showDiff(current: string, result: string): void {
   }
 }
 
-/** A binding the Claude Docs commands may use. */
 function docEntry(root: string, path: string): Binding {
   const entry = entryFor(root, path);
   if (entry.tool === "word") throw new Refused(`${path} is bound to a Word file; use pull and push`);
@@ -226,7 +216,6 @@ export function main(argv: string[], cwd = process.cwd()): number {
     const { root, path } = locate(file);
     return docEntry(root, path);
   };
-  /** The file as it was when the doc last matched it. */
   const baseText = (): string => {
     if (values["from-binding"]) {
       const { root, path } = locate(file);
@@ -285,7 +274,6 @@ export function main(argv: string[], cwd = process.cwd()): number {
       const rev = need("synced-rev");
       if (parseXml(xml).attrs.rev !== rev)
         throw new Refused(`--synced-rev ${rev} is not the revision of the doc read in ${values.old}`);
-      // Refuses unless the doc at that revision equals the file.
       new Doc(xml, parse(splitFrontMatter(current)[1]));
       saveBinding(root, { ...entry, syncedRev: rev, baseSha256: bodySha(current) });
       console.log(`rebound ${path} to revision ${rev}`);
@@ -356,7 +344,6 @@ export function main(argv: string[], cwd = process.cwd()): number {
 
 if (import.meta.main) {
   try {
-    // The launcher runs from the plugin's directory and passes the caller's.
     process.exitCode = main(process.argv.slice(2), process.env.DOCSYNC_CWD || process.cwd());
   } catch (e) {
     if (e instanceof Refused) {
