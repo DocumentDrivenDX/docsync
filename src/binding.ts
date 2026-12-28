@@ -1,4 +1,3 @@
-// Which doc a file is bound to: one entry in .docsync.json and a `docsync` git attribute.
 import { createHash } from "node:crypto";
 import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
@@ -17,15 +16,11 @@ export interface Binding {
   tool: string;
   origin: string;
   connector?: string;
-  /** A doc revision whose text equals the file body with this digest. */
   syncedRev: string;
   baseSha256: string;
-  /** Which side wins a conflict. A sheet binding keeps `git` and holds a row back instead. */
   record: "git" | "doc";
   lands?: Landing;
-  /** Set only when `tool` is `sheet`. */
   backend?: SheetBackend;
-  /** Worksheet tab. Set only when `tool` is `sheet`. */
   tab?: string;
   target?: string;
 }
@@ -33,7 +28,6 @@ export interface Binding {
 export const sha256 = (text: string) => createHash("sha256").update(text, "utf8").digest("hex");
 export const bodySha = (text: string) => sha256(splitFrontMatter(text)[1]);
 
-/** The file's text. Bytes that are not UTF-8 are refused, and a byte-order mark is kept. */
 export function read(path: string): string {
   return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(readFileSync(path));
 }
@@ -49,17 +43,12 @@ export function git(dir: string, ...args: string[]): string {
   return r.out;
 }
 
-/** The repository holding `file`, and the file's path in it with `/` separators. */
 export function locate(file: string): { root: string; path: string } {
   const real = realpathSync(file);
   const root = realpathSync(git(dirname(real), "rev-parse", "--show-toplevel").replace(/\n$/, ""));
   return { root, path: relative(root, real).split(sep).join("/") };
 }
 
-/**
- * Writes a file of the repository by its own path. A repository can hold
- * symbolic links, so none is followed: neither the file nor a directory above it.
- */
 export function writeInRepo(root: string, path: string, text: string): void {
   let at = root;
   const parts = path.split("/");
@@ -85,17 +74,12 @@ export function writeInRepo(root: string, path: string, text: string): void {
 
 const bindingText = ["path", "tool", "origin", "syncedRev", "baseSha256"] as const;
 
-/** The fields every binding has had since Claude Docs and Word. */
 function complete(entry: unknown): entry is Binding {
   if (!entry || typeof entry !== "object") return false;
   const e = entry as Record<string, unknown>;
   return bindingText.every((k) => typeof e[k] === "string") && (e.record === "git" || e.record === "doc");
 }
 
-/**
- * Sheet bindings add `backend` and `tab`. Older bindings have neither, and a
- * local `.xlsx` path is not one of the fields: it stays in this clone's git config.
- */
 function sheetProblem(entry: Binding, allowStoredTarget = false): string | undefined {
   const e = entry as Binding & Record<string, unknown>;
   const extra = e.backend !== undefined || e.tab !== undefined || e.target !== undefined;
@@ -157,7 +141,6 @@ export function marked(root: string, path: string): boolean {
   return value !== "unspecified" && value !== "unset";
 }
 
-/** Add the .gitattributes line that marks exactly `path`. */
 export function mark(root: string, path: string): void {
   if (marked(root, path)) return;
   let pattern = "/" + path.replace(/[\\[\]*?#!]/g, "\\$&");
@@ -176,7 +159,6 @@ export function committedBodySha(root: string, path: string): string | undefined
   return r.ok ? bodySha(r.out) : undefined;
 }
 
-/** The newest committed version of the file whose body has this digest. */
 export function findBase(root: string, path: string, digest: string): string {
   const commits = git(root, "log", "--follow", "--name-only", "--format=%x00%H", "--", path).split("\0");
   for (const entry of commits) {
