@@ -2,7 +2,7 @@
   "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "name": "docsync",
   "displayName": "Docsync",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Edit a Markdown file from your repository in a shared cloud doc or Word file and sync changes both ways as a clean diff.",
   "logo": "assets/logo.svg",
   "suggestedPrompts": [
